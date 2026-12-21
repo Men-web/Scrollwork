@@ -77,6 +77,17 @@ export const imagesApi = {
 }
 
 // ---- 领域 API：集中在此，视图只调这些方法，不拼路径 ----
+// 数据导入：Echo 备份 ZIP / 可话「我的动态」文件夹或 ZIP（只导日记）
+export const importApi = {
+  run: (source, files, dryRun) => {
+    const fd = new FormData()
+    fd.append('source', source)
+    fd.append('dry_run', dryRun ? 'true' : 'false')
+    for (const f of files) fd.append('files', f, f.name)
+    return api.upload('/api/import/run', fd)
+  },
+}
+
 export const recordsApi = {
   list: (query) => api.get('/api/records', query),
   get: (id) => api.get(`/api/records/${id}`),

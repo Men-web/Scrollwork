@@ -78,12 +78,12 @@ def health():
 
 
 # 路由注册（各模块自带 prefix 与 tags）
-from app.api import auth, backup_api, favorites, files, ledger, memory_api, records, sessions, settings_api, uploads  # noqa: E402
+from app.api import auth, backup_api, favorites, files, import_api, ledger, memory_api, records, sessions, settings_api, uploads  # noqa: E402
 
 for router in [
     auth.router, records.router, favorites.router, files.router,
     ledger.router, sessions.router, settings_api.router, uploads.router,
-    memory_api.router, backup_api.router,
+    memory_api.router, backup_api.router, import_api.router,
 ]:
     app.include_router(router, prefix=settings.API_PREFIX)
 

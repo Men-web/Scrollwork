@@ -85,7 +85,8 @@ const NAV = [
   { to: '/ledger', label: '账本', icon: 'rows', key: '5' },
   { to: '/chat', label: '聊天', icon: 'chat', key: '6' },
   { to: '/memory', label: '记忆', icon: 'memory', key: '7' },
-  { to: '/settings', label: '设置', icon: 'palette', key: '8' },
+  { to: '/import', label: '导入', icon: 'download', key: '8' },
+  { to: '/settings', label: '设置', icon: 'palette', key: '9' },
 ]
 
 function isTyping(t) {
@@ -101,7 +102,7 @@ function onKey(e) {
   if (k === 's' || k === 'S') { e.preventDefault(); styleOpen.value = true }
   else if (k === '[') cycleSkin(-1)
   else if (k === ']') cycleSkin(1)
-  else if (k >= '1' && k <= '8') {
+  else if (k >= '1' && k <= String(NAV.length)) {
     const item = NAV[Number(k) - 1]
     if (item) router.push(item.to)
   }

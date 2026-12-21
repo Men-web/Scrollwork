@@ -8,7 +8,10 @@ import { dayLabel, todayStr, summary } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
 
 const list = ref([])
+const total = ref(0)
 const loading = ref(false)
+const loadingMore = ref(false)
+const PAGE = 50
 const editorOpen = ref(false)
 const editing = ref(null)
 const form = ref({ content: '', day: todayStr(), title: '' })
@@ -44,12 +47,18 @@ async function onPickImage(e) {
   } catch (err) { notifyError(err) } finally { uploading.value = false; e.target.value = '' }
 }
 
-async function load() {
-  loading.value = true
+async function load(reset = true) {
+  if (reset) loading.value = true
+  else loadingMore.value = true
   try {
-    const res = await recordsApi.list({ limit: 100 })
-    list.value = res.items
-  } catch (e) { notifyError(e) } finally { loading.value = false }
+    const offset = reset ? 0 : list.value.length
+    const res = await recordsApi.list({ limit: PAGE, offset })
+    list.value = reset ? res.items : list.value.concat(res.items)
+    total.value = res.total
+  } catch (e) { notifyError(e) } finally {
+    loading.value = false
+    loadingMore.value = false
+  }
 }
 
 function openNew() {
@@ -107,6 +116,11 @@ onMounted(load)
           <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(r)"><Icon name="edit" :size="16" /></button>
           <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(r)"><Icon name="trash" :size="16" /></button>
         </div>
+      </div>
+      <div v-if="list.length < total" class="load-more-row">
+        <button type="button" class="ax-btn" :disabled="loadingMore" @click="load(false)">
+          {{ loadingMore ? '加载中…' : `加载更多（剩余 ${total - list.length} 条）` }}
+        </button>
       </div>
     </div>
     <EmptyState v-else-if="!loading" icon="diary" title="还没有日记" hint="记下今天，或补写任意过去的日子">
