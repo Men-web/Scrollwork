@@ -1,0 +1,56 @@
+import { base } from './base'
+
+export default {
+  id: 'pixel',
+  name: '像素',
+  en: 'Pixel',
+  summary: '白底黑粗边、硬阴影、零圆角，动效按帧跳。',
+  swatch: ['#e8ebe4', '#ffffff', '#d6452f', '#1c1f1d'],
+  vars: {
+    ...base,
+    '--ax-bg': '#e8ebe4',
+    '--ax-surface': '#ffffff',
+    '--ax-raised': '#ffffff',
+    '--ax-sunken': '#dfe3da',
+    '--ax-line': '#1c1f1d',
+    '--ax-line-strong': '#1c1f1d',
+    '--ax-fg': '#1c1f1d',
+    '--ax-muted': '#4f5552',
+    '--ax-faint': '#7b827e',
+    '--ax-accent': '#d6452f',
+    '--ax-accent-fg': '#ffffff',
+    '--ax-accent-soft': '#fbe3df',
+    '--ax-accent-2': '#1f9d55',
+    '--ax-danger': '#d6452f',
+    '--ax-danger-soft': '#fbe3df',
+    '--ax-self-bg': '#d6452f',
+    '--ax-self-fg': '#ffffff',
+    '--ax-other-bg': '#ffffff',
+    '--ax-other-fg': '#1c1f1d',
+    '--ax-mark': '#ffe08a',
+    '--ax-rail-bg': '#ffffff',
+    '--ax-rail-fg': '#4f5552',
+    '--ax-rail-line': '#1c1f1d',
+    '--ax-radius': '0px',
+    '--ax-radius-sm': '0px',
+    '--ax-radius-bubble': '0px',
+    '--ax-chip-radius': '0px',
+    '--ax-border-w': '2px',
+    '--ax-shadow': '4px 4px 0 #1c1f1d',
+    '--ax-shadow-pop': '8px 8px 0 #1c1f1d',
+    '--ax-btn-shadow': '3px 3px 0 #1c1f1d',
+    '--ax-btn-shadow-hover': '5px 5px 0 #1c1f1d',
+    '--ax-press': 'translate(3px, 3px)',
+    '--ax-font-display': "'Martian Mono', ui-monospace, Consolas, 'Microsoft YaHei', monospace",
+    '--ax-title-track': '0',
+    '--ax-title-scale': '0.95',
+    '--ax-label-track': '0.1em',
+    '--ax-ease': 'steps(3)',
+    '--ax-dur': '90ms',
+    '--ax-focus': '#d6452f'
+  },
+  css: `
+.skin-pixel .ax-btn:active { box-shadow: none; }
+.skin-pixel img { image-rendering: pixelated; }
+`
+}

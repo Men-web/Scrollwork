@@ -1,0 +1,29 @@
+# ---- 密钥与本地数据（绝不入库）----
+backend/.env
+backend/.env.local
+backend/data/
+backend/uploads/
+backend/static/
+data/
+*.db
+*.sqlite*
+
+# ---- Python ----
+**/__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# ---- Node / 前端构建产物 ----
+frontend/node_modules/
+frontend/dist/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/app/build/
+frontend/android/local.properties
+
+# ---- 杂项 ----
+.DS_Store
+Thumbs.db
+*.log

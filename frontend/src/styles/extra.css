@@ -1,0 +1,231 @@
+/* 本项目新增组件样式：表单、账本、设置、命令面板、风格面板、toast。全部走 --ax-*。 */
+
+/* 浏览器默认 body 有 8px margin，会把整页顶下去造成底部溢出/留白，这里重置 */
+html, body { margin: 0; padding: 0; }
+
+/* ---------- 命令面板 / 风格面板（在本皮肤体系内重定义） ---------- */
+.ax-palette-mask { position: fixed; inset: 0; background: rgba(16,24,40,.35); z-index: 80; }
+.ax-palette {
+  position: fixed; z-index: 81; top: 15vh; left: 50%; transform: translateX(-50%);
+  width: min(560px, 92vw); background: var(--ax-surface); border: var(--line);
+  border-radius: var(--ax-radius); box-shadow: var(--ax-shadow-pop); overflow: hidden;
+}
+.ax-palette-input { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: var(--line); }
+.ax-palette-input .ax-ico { color: var(--ax-faint); }
+.ax-palette-input input { flex: 1; border: 0; outline: 0; background: transparent; color: var(--ax-fg); font-size: 15px; }
+.ax-palette-list { max-height: 50vh; overflow: auto; padding: 8px; }
+.ax-palette-list button {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px;
+  border: 0; background: transparent; color: var(--ax-fg); border-radius: var(--ax-radius-sm); cursor: pointer; text-align: left;
+}
+.ax-palette-list button:hover { background: var(--ax-accent-soft); }
+.ax-palette-list button span { flex: 1; }
+.ax-palette-list button em { color: var(--ax-faint); font-size: 12px; font-style: normal; }
+.ax-palette-empty { padding: 20px; text-align: center; color: var(--ax-faint); }
+
+.style-panel { display: grid; gap: 18px; }
+.style-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.style-tile {
+  display: grid; gap: 6px; padding: 12px; text-align: left; cursor: pointer;
+  background: var(--ax-surface); border: var(--line); border-radius: var(--ax-radius-sm); color: var(--ax-fg);
+}
+.style-tile.is-on { border-color: var(--ax-accent); box-shadow: inset 0 0 0 1px var(--ax-accent); }
+.style-swatch { display: flex; height: 18px; border-radius: 5px; overflow: hidden; border: var(--line); }
+.style-swatch i { flex: 1; }
+.style-name { font-weight: 600; font-size: 13px; }
+.style-name em { color: var(--ax-faint); font-style: normal; font-family: var(--ax-font-mono); font-size: 11px; }
+.style-sum { color: var(--ax-faint); font-size: 11px; line-height: 1.4; }
+.density-row { display: flex; align-items: center; justify-content: space-between; }
+
+/* ---------- toast：PC 右上角卡片，手机端顶部居中，随皮肤变量走 ---------- */
+.ax-toast {
+  position: fixed;
+  top: 18px;
+  right: 20px;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  z-index: 90;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  max-width: min(380px, calc(100vw - 32px));
+  padding: 11px 14px;
+  border: var(--line);
+  border-radius: var(--ax-radius-sm);
+  background: var(--ax-surface);
+  color: var(--ax-fg);
+  box-shadow: var(--ax-shadow-pop);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+/* 类型色条：左缘 3px，成功/错误一眼可分 */
+.ax-toast::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  border-radius: var(--ax-radius-sm) 0 0 var(--ax-radius-sm);
+  background: var(--ax-accent);
+}
+.ax-toast.is-error::before { background: var(--ax-danger); }
+.ax-toast.is-success::before { background: #2e9e5b; }
+.ax-toast.is-error { color: var(--ax-danger); }
+.ax-toast.is-success { color: #1d7a44; }
+.ax-toast-enter-active, .ax-toast-leave-active { transition: opacity .2s, transform .2s; }
+.ax-toast-enter-from, .ax-toast-leave-to { opacity: 0; transform: translateX(12px); }
+
+/* 手机 App / 窄屏：顶部居中，宽度自适应，不挡内容 */
+@media (max-width: 600px) {
+  .ax-toast { top: 12px; right: 12px; left: 12px; max-width: none; }
+  .ax-toast-enter-from, .ax-toast-leave-to { transform: translateY(-10px); }
+}
+
+/* ---------- 通用工具条 / 表单 ---------- */
+.toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.toolbar .grow { flex: 1; }
+.field { display: grid; gap: 6px; margin-bottom: 14px; }
+.field > label { font-size: 12px; color: var(--ax-muted); font-weight: 600; }
+.field input, .field textarea, .field select {
+  width: 100%; padding: 10px 12px; border: var(--line); border-radius: var(--ax-radius-sm);
+  background: var(--ax-surface); color: var(--ax-fg); font: inherit; outline: 0;
+}
+.field input:focus, .field textarea:focus, .field select:focus { border-color: var(--ax-accent); }
+.field textarea { resize: vertical; min-height: 90px; line-height: 1.6; }
+.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+.seg { display: inline-flex; border: var(--line); border-radius: var(--ax-radius-sm); overflow: hidden; }
+.seg button {
+  padding: 6px 14px; border: 0; background: var(--ax-surface); color: var(--ax-muted); cursor: pointer; font-size: 13px;
+}
+.seg button.on { background: var(--ax-accent); color: var(--ax-accent-fg); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: var(--ax-chip-radius);
+  border: var(--line); background: var(--ax-surface); color: var(--ax-muted); font-size: 12px; cursor: pointer;
+}
+.chip.on { background: var(--ax-accent-soft); color: var(--ax-accent); border-color: var(--ax-accent); }
+
+.empty {
+  display: grid; place-items: center; gap: 10px; padding: 60px 20px; text-align: center; color: var(--ax-faint);
+}
+.empty .ax-ico { width: 40px; height: 40px; opacity: .5; }
+
+/* ---------- 卡片网格 ---------- */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.card {
+  background: var(--ax-surface); border: var(--line); border-radius: var(--ax-radius);
+  padding: 16px; display: grid; gap: 8px; box-shadow: var(--ax-shadow);
+}
+.card-title { font-weight: 600; color: var(--ax-fg); }
+.card-actions { display: flex; gap: 6px; justify-content: flex-end; }
+
+/* ---------- 账本 ---------- */
+.stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.stat-box { background: var(--ax-surface); border: var(--line); border-radius: var(--ax-radius); padding: 16px; }
+.stat-box .ax-label { display: block; margin-bottom: 8px; }
+.stat-box b { font-family: var(--ax-font-mono); font-size: 20px; }
+.money-in { color: var(--ax-accent); }
+.money-out { color: var(--ax-danger); }
+.ledger-table { width: 100%; border-collapse: collapse; }
+.ledger-table th, .ledger-table td { padding: 10px 12px; border-bottom: var(--line); text-align: left; font-size: 13px; }
+.ledger-table th { color: var(--ax-faint); font-weight: 600; font-size: 12px; }
+
+/* ---------- 设置页 ---------- */
+.settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: start; }
+.panel { background: var(--ax-surface); border: var(--line); border-radius: var(--ax-radius); padding: 20px; display: grid; gap: 12px; box-shadow: var(--ax-shadow); }
+.panel h2 { margin: 0; font-family: var(--ax-font-display); font-size: 17px; }
+.panel .ax-sub { margin-top: -6px; }
+.seg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: var(--line); }
+.seg-row:last-child { border-bottom: 0; }
+.seg-row .label { font-size: 13px; color: var(--ax-fg); }
+.seg-row .label small { display: block; color: var(--ax-faint); font-size: 11px; }
+.seg-row .val { font-size: 13px; color: var(--ax-accent); font-weight: 600; }
+
+.segment-item { border: var(--line); border-radius: var(--ax-radius-sm); padding: 12px; display: grid; gap: 8px; transition: opacity .15s, border-color .15s; }
+.segment-item.dragging { opacity: .45; border-color: var(--ax-accent); }
+.segment-head { display: flex; align-items: center; gap: 10px; }
+.drag-handle { cursor: grab; color: var(--ax-faint); font-size: 15px; letter-spacing: -3px; padding: 0 4px; user-select: none; }
+.drag-handle:active { cursor: grabbing; }
+.segment-head .type-badge { font-family: var(--ax-font-mono); font-size: 11px; color: var(--ax-accent); background: var(--ax-accent-soft); padding: 2px 8px; border-radius: var(--ax-chip-radius); }
+.segment-item textarea { min-height: 64px; }
+.seg-order { display: inline-flex; align-items: center; gap: 4px; }
+.seg-order button { width: 26px; height: 26px; display: grid; place-items: center; border: var(--line); background: var(--ax-surface); border-radius: 6px; cursor: pointer; color: var(--ax-muted); }
+
+/* ---------- 聊天 ---------- */
+.chat-wrap { display: grid; grid-template-rows: auto 1fr auto; height: 100%; min-height: 0; }
+.chat-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: var(--line); }
+.chat-msgs { overflow: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.bubble { max-width: 78%; padding: 10px 14px; border-radius: var(--ax-radius-bubble); line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.bubble.user { align-self: flex-end; background: var(--ax-self-bg); color: var(--ax-self-fg); border-bottom-right-radius: 4px; }
+.bubble.assistant { align-self: flex-start; background: var(--ax-other-bg); color: var(--ax-other-fg); border: var(--line); border-bottom-left-radius: 4px; }
+.bubble.trigger { align-self: center; font-size: 12px; color: var(--ax-faint); background: var(--ax-sunken); }
+.chat-input { display: flex; gap: 10px; align-items: flex-end; padding: 14px 18px; border-top: var(--line); }
+.chat-input textarea { flex: 1; resize: none; min-height: 44px; max-height: 140px; padding: 10px 12px; border: var(--line); border-radius: var(--ax-radius-sm); background: var(--ax-surface); color: var(--ax-fg); font: inherit; outline: 0; }
+.file-attach { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 18px 8px; }
+
+/* ---------- 开关（注入开关） ---------- */
+.switch-line { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ax-muted); cursor: pointer; }
+.switch-line input { position: absolute; opacity: 0; width: 0; height: 0; }
+.switch-track { width: 30px; height: 17px; border-radius: 9px; background: var(--ax-line-strong); position: relative; transition: background .15s; flex: 0 0 auto; }
+.switch-track i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch-line input:checked + .switch-track { background: var(--ax-accent); }
+.switch-line input:checked + .switch-track i { transform: translateX(13px); }
+.switch-line input:focus-visible + .switch-track { outline: 2px solid var(--ax-focus); outline-offset: 2px; }
+
+/* ---------- 最终拼接预览 ---------- */
+.preview-box { margin-top: 14px; border: var(--line); border-radius: var(--ax-radius-sm); overflow: hidden; background: var(--ax-sunken); }
+.preview-head { padding: 8px 12px; font-size: 12px; color: var(--ax-muted); border-bottom: var(--line); background: var(--ax-surface); }
+.breakdown { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: var(--line); }
+.role-preview { background: var(--ax-sunken); border-radius: var(--ax-radius-sm); }
+.bd-row { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: var(--ax-chip-radius); background: var(--ax-accent-soft); color: var(--ax-accent); font-size: 11px; }
+.bd-row.off { background: var(--ax-sunken); color: var(--ax-faint); text-decoration: line-through; }
+.bd-badge { font-weight: 600; }
+.bd-state { opacity: .75; }
+.bd-src { background: var(--ax-accent); color: var(--ax-accent-fg); border-radius: 4px; padding: 1px 5px; font-size: 10px; }
+.bd-scope { opacity: .7; font-size: 10px; }
+.tool-preview { padding: 8px 12px; border-bottom: var(--line); display: grid; gap: 4px; }
+.tool-preview-row { display: flex; gap: 8px; align-items: baseline; font-size: 11px; color: var(--ax-muted); }
+.tool-preview-row code { font-family: var(--ax-font-mono); color: var(--ax-accent); }
+.preview-text { margin: 0; padding: 14px; max-height: 320px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--ax-font-mono); font-size: 12px; line-height: 1.7; color: var(--ax-fg); }
+
+/* ---------- 工具管理 ---------- */
+.tool-list { display: grid; gap: 8px; }
+.tool-row { border: var(--line); border-radius: var(--ax-radius-sm); padding: 10px 12px; background: var(--ax-surface); display: grid; gap: 8px; }
+.tool-row-head { display: flex; align-items: center; gap: 8px; }
+.tool-row-head b { font-size: 13px; color: var(--ax-fg); }
+.tool-key { font-family: var(--ax-font-mono); font-size: 11px; color: var(--ax-faint); background: var(--ax-sunken); padding: 2px 7px; border-radius: 5px; }
+.tool-scope { font-size: 11px; color: var(--ax-muted); border: var(--line); border-radius: var(--ax-chip-radius); padding: 2px 8px; }
+.tool-scope.personal { color: var(--ax-accent-2); border-color: var(--ax-accent-2); }
+.tool-desc input { width: 100%; padding: 7px 10px; border: var(--line); border-radius: var(--ax-radius-sm); background: var(--ax-sunken); color: var(--ax-fg); font: inherit; font-size: 12px; outline: 0; }
+.tool-desc input:focus { border-color: var(--ax-accent); background: var(--ax-surface); }
+.add-tool { margin-top: 14px; padding-top: 14px; border-top: var(--line); display: grid; gap: 2px; }
+
+/* ---------- 可编辑助理品牌 / 头像 ---------- */
+.ax-brand-editable { cursor: pointer; text-align: left; width: 100%; }
+.ax-brand-editable:hover .ax-brand-text b { text-decoration: underline; }
+.ax-brand-avatar { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; display: block; }
+
+/* ---------- 图片组（日记/收藏多图） ---------- */
+.img-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.img-grid img { width: 100%; height: 120px; object-fit: cover; border-radius: var(--ax-radius-sm); border: var(--line); cursor: zoom-in; }
+.img-grid .img-cell { position: relative; }
+.img-grid .img-cell .ax-icon-btn { position: absolute; top: 4px; right: 4px; background: var(--ax-surface); }
+
+/* ---------- 聊天页铺满：锁定视口高度，消除底部溢出滚动 ---------- */
+.ax-root.is-chat { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.ax-root.is-chat .ax-main { height: 100%; min-height: 0; }
+.ax-root.is-chat .ax-content {
+  flex: 1; min-height: 0; overflow: hidden; padding: 0;
+  display: flex; flex-direction: column;
+}
+.chat-wrap { height: 100%; }
+
+@media (max-width: 900px) {
+  .field-row { grid-template-columns: 1fr; }
+}

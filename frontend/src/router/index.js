@@ -1,0 +1,20 @@
+import { createRouter, createWebHashHistory } from 'vue-router'
+
+const load = (name) => () => import(`../views/${name}.vue`)
+
+// App.vue 已由 main.js 作为根组件挂载（含侧栏/外壳），
+// 这里只放业务视图，绝不能再把 App.vue 设为路由组件，否则 RouterView 会递归渲染出第二个外壳。
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: '/', redirect: '/today' },
+    { path: '/today', component: load('TodayView'), meta: { label: '今日', icon: 'today' } },
+    { path: '/diary', component: load('DiaryView'), meta: { label: '日记', icon: 'diary' } },
+    { path: '/favorites', component: load('FavoritesView'), meta: { label: '收藏', icon: 'bookmark' } },
+    { path: '/files', component: load('FilesView'), meta: { label: '文件', icon: 'folder' } },
+    { path: '/ledger', component: load('LedgerView'), meta: { label: '账本', icon: 'rows' } },
+    { path: '/chat', component: load('ChatView'), meta: { label: '聊天', icon: 'chat' } },
+    { path: '/memory', component: load('MemoryView'), meta: { label: '记忆', icon: 'memory' } },
+    { path: '/settings', component: load('SettingsView'), meta: { label: '设置', icon: 'palette' } },
+  ],
+})

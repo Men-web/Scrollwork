@@ -1,0 +1,42 @@
+import { base } from './base'
+
+export default {
+  id: 'night',
+  name: '夜航',
+  en: 'Night',
+  summary: '深蓝黑底、琥珀色强调，阴影很沉，夜里写字不刺眼。',
+  swatch: ['#0d1117', '#151b24', '#f2a93b', '#232c39'],
+  vars: {
+    ...base,
+    '--ax-bg': '#0d1117',
+    '--ax-surface': '#151b24',
+    '--ax-raised': '#1b222d',
+    '--ax-sunken': '#0b0f15',
+    '--ax-line': '#232c39',
+    '--ax-line-strong': '#35414f',
+    '--ax-fg': '#e6edf5',
+    '--ax-muted': '#93a1b3',
+    '--ax-faint': '#64748a',
+    '--ax-accent': '#f2a93b',
+    '--ax-accent-fg': '#1a1204',
+    '--ax-accent-soft': '#2a2110',
+    '--ax-accent-2': '#5ac8a8',
+    '--ax-danger': '#ff6b5e',
+    '--ax-danger-soft': '#2e1715',
+    '--ax-self-bg': '#f2a93b',
+    '--ax-self-fg': '#1a1204',
+    '--ax-other-bg': '#1b222d',
+    '--ax-other-fg': '#e6edf5',
+    '--ax-mark': '#5a4410',
+    '--ax-rail-bg': '#0b0f15',
+    '--ax-rail-fg': '#93a1b3',
+    '--ax-rail-line': '#1b222d',
+    '--ax-radius': '10px',
+    '--ax-radius-sm': '8px',
+    '--ax-radius-bubble': '14px',
+    '--ax-shadow': '0 12px 30px -16px rgba(0, 0, 0, 0.75)',
+    '--ax-shadow-pop': '0 24px 60px -22px rgba(0, 0, 0, 0.85)',
+    '--ax-btn-shadow-hover': '0 6px 16px -8px rgba(0, 0, 0, 0.8)',
+    '--ax-focus': '#f2a93b'
+  }
+}
