@@ -31,3 +31,6 @@ release/*.apk
 .DS_Store
 Thumbs.db
 *.log
+
+# ---- 后端误纳入仓库的 uploads 目录（本地文件保留）----
+backend/app/uploads/
