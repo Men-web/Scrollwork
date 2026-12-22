@@ -12,6 +12,22 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
+      - name: Build frontend artifact
+        run: |
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          tar -czf frontend-dist.tar.gz -C frontend/dist .
+
+      - name: Upload frontend artifact to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          port: ${{ secrets.SERVER_PORT }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          source: frontend-dist.tar.gz
+          target: /tmp
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -24,25 +40,12 @@ jobs:
           envs: ACCESS_PIN
           script: |
             set -e
-            echo "== prepare system =="
-            if command -v apt-get >/dev/null 2>&1; then
-              export DEBIAN_FRONTEND=noninteractive
-              apt-get update -y
-              apt-get install -y git curl python3 python3-venv python3-pip
-              if ! node -v 2>/dev/null | grep -q '^v2[0-9]'; then
-                curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-                apt-get install -y nodejs
-              fi
-            elif command -v dnf >/dev/null 2>&1; then
-              dnf install -y git curl python3 python3-pip
-              if ! node -v 2>/dev/null | grep -q '^v2[0-9]'; then
-                curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
-                dnf install -y nodejs
-              fi
-            else
-              echo "UNSUPPORTED OS" >&2
-              exit 1
+            echo "== prepare python =="
+            if [ ! -x /opt/miniconda3/bin/python ]; then
+              curl -fsSL -o /tmp/miniconda.sh https://repo.anaconda.com/miniconda/Miniconda3-py312_24.9.2-0-Linux-x86_64.sh
+              bash /tmp/miniconda.sh -b -p /opt/miniconda3
             fi
+            /opt/miniconda3/bin/python -m venv /opt/scrollwork/backend/.venv 2>/dev/null || true
 
             echo "== fetch source =="
             if [ -d /opt/scrollwork/.git ]; then
@@ -56,16 +59,12 @@ jobs:
               cd /opt/scrollwork
             fi
 
-            echo "== build frontend =="
-            cd /opt/scrollwork/frontend
-            npm ci
-            npm run build
+            echo "== install frontend artifact =="
             mkdir -p /opt/scrollwork/backend/static
-            cp -r dist/. /opt/scrollwork/backend/static/
+            tar -xzf /tmp/frontend-dist.tar.gz -C /opt/scrollwork/backend/static
 
             echo "== prepare backend =="
             cd /opt/scrollwork/backend
-            python3 -m venv .venv
             .venv/bin/pip install --upgrade pip
             .venv/bin/pip install -r requirements.txt
             mkdir -p data uploads static
@@ -76,7 +75,7 @@ jobs:
             API_PREFIX=/api
             HOST=0.0.0.0
             PORT=8777
-            CORS_ORIGINS=http://154.222.31.241:8777
+            CORS_ORIGINS=http://154.222.31.241
             UPLOAD_DIR=/opt/scrollwork/backend/uploads
             MAX_UPLOAD_MB=20
             DEFAULT_USER_ID=u_local
@@ -96,7 +95,7 @@ jobs:
             User=root
             WorkingDirectory=/opt/scrollwork/backend
             EnvironmentFile=/opt/scrollwork/backend/.env
-            ExecStart=/opt/scrollwork/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8777
+            ExecStart=/opt/scrollwork/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8777
             Restart=always
             RestartSec=3
 
@@ -107,16 +106,28 @@ jobs:
             systemctl enable scrollwork
             systemctl restart scrollwork
 
-            echo "== firewall =="
-            ufw allow 8777/tcp 2>/dev/null || true
-            firewall-cmd --permanent --add-port=8777/tcp 2>/dev/null && firewall-cmd --reload 2>/dev/null || true
+            echo "== apache reverse proxy on port 80 =="
+            a2enmod proxy proxy_http headers >/dev/null 2>&1 || true
+            cat > /etc/apache2/sites-available/scrollwork.conf <<EOF
+            <VirtualHost *:80>
+              ServerName 154.222.31.241
+              ProxyPreserveHost On
+              ProxyPass / http://127.0.0.1:8777/
+              ProxyPassReverse / http://127.0.0.1:8777/
+              RequestHeader set X-Forwarded-Proto "http"
+            </VirtualHost>
+            EOF
+            a2dissite 000-default >/dev/null 2>&1 || true
+            a2ensite scrollwork >/dev/null 2>&1
+            apachectl configtest
+            service apache2 reload
 
             echo "== verify =="
             sleep 3
             systemctl is-active scrollwork
             curl -fsS http://127.0.0.1:8777/health
             echo
-            curl -fsS http://127.0.0.1:8777/api/auth/status
+            curl -fsS http://127.0.0.1/health
             echo
 
         env:
@@ -125,11 +136,11 @@ jobs:
       - name: Verify public endpoint
         run: |
           for i in 1 2 3 4 5 6; do
-            if curl -fsS http://154.222.31.241:8777/health; then
+            if curl -fsS http://154.222.31.241/health; then
               echo
               exit 0
             fi
             sleep 10
           done
-          echo "Public endpoint not reachable; check cloud security group for TCP 8777" >&2
+          echo "Public endpoint not reachable; check Apache proxy" >&2
           exit 1
