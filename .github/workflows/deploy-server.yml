@@ -139,7 +139,7 @@ jobs:
             systemctl is-active scrollwork
             curl -fsS http://127.0.0.1:8777/health
             echo
-            curl -fsS http://127.0.0.1/health
+            curl -fsS -H "Host: 154.222.31.241" http://127.0.0.1/health
             echo
 
         env:
