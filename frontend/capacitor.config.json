@@ -3,7 +3,7 @@
   "appName": "Scrollwork",
   "webDir": "dist",
   "server": {
-    "url": "http://154.222.31.241:8777",
+    "url": "http://154.222.31.241",
     "cleartext": true
   },
   "android": {
