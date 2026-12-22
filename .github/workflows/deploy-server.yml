@@ -1,0 +1,135 @@
+name: Deploy Server
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          port: ${{ secrets.SERVER_PORT }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          timeout: 30s
+          command_timeout: 20m
+          envs: ACCESS_PIN
+          script: |
+            set -e
+            echo "== prepare system =="
+            if command -v apt-get >/dev/null 2>&1; then
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update -y
+              apt-get install -y git curl python3 python3-venv python3-pip
+              if ! node -v 2>/dev/null | grep -q '^v2[0-9]'; then
+                curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+                apt-get install -y nodejs
+              fi
+            elif command -v dnf >/dev/null 2>&1; then
+              dnf install -y git curl python3 python3-pip
+              if ! node -v 2>/dev/null | grep -q '^v2[0-9]'; then
+                curl -fsSL https://rpm.nodesource.com/setup_22.x | bash -
+                dnf install -y nodejs
+              fi
+            else
+              echo "UNSUPPORTED OS" >&2
+              exit 1
+            fi
+
+            echo "== fetch source =="
+            if [ -d /opt/scrollwork/.git ]; then
+              systemctl stop scrollwork 2>/dev/null || true
+              cd /opt/scrollwork
+              git fetch --all
+              git reset --hard origin/main
+            else
+              rm -rf /opt/scrollwork
+              git clone https://github.com/Men-web/Scrollwork.git /opt/scrollwork
+              cd /opt/scrollwork
+            fi
+
+            echo "== build frontend =="
+            cd /opt/scrollwork/frontend
+            npm ci
+            npm run build
+            mkdir -p /opt/scrollwork/backend/static
+            cp -r dist/. /opt/scrollwork/backend/static/
+
+            echo "== prepare backend =="
+            cd /opt/scrollwork/backend
+            python3 -m venv .venv
+            .venv/bin/pip install --upgrade pip
+            .venv/bin/pip install -r requirements.txt
+            mkdir -p data uploads static
+            cat > .env <<EOF
+            DB_URL=sqlite:////opt/scrollwork/backend/data/app.db
+            APP_NAME=Scrollwork
+            APP_VERSION=1.0.0
+            API_PREFIX=/api
+            HOST=0.0.0.0
+            PORT=8777
+            CORS_ORIGINS=http://154.222.31.241:8777
+            UPLOAD_DIR=/opt/scrollwork/backend/uploads
+            MAX_UPLOAD_MB=20
+            DEFAULT_USER_ID=u_local
+            ACCESS_PIN=${ACCESS_PIN}
+            MEMORY_INGEST_ENABLED=false
+            FOLLOWUP_ENABLED=false
+            EOF
+
+            echo "== systemd service =="
+            cat > /etc/systemd/system/scrollwork.service <<EOF
+            [Unit]
+            Description=Scrollwork
+            After=network.target
+
+            [Service]
+            Type=simple
+            User=root
+            WorkingDirectory=/opt/scrollwork/backend
+            EnvironmentFile=/opt/scrollwork/backend/.env
+            ExecStart=/opt/scrollwork/backend/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8777
+            Restart=always
+            RestartSec=3
+
+            [Install]
+            WantedBy=multi-user.target
+            EOF
+            systemctl daemon-reload
+            systemctl enable scrollwork
+            systemctl restart scrollwork
+
+            echo "== firewall =="
+            ufw allow 8777/tcp 2>/dev/null || true
+            firewall-cmd --permanent --add-port=8777/tcp 2>/dev/null && firewall-cmd --reload 2>/dev/null || true
+
+            echo "== verify =="
+            sleep 3
+            systemctl is-active scrollwork
+            curl -fsS http://127.0.0.1:8777/health
+            echo
+            curl -fsS http://127.0.0.1:8777/api/auth/status
+            echo
+
+        env:
+          ACCESS_PIN: ${{ secrets.ACCESS_PIN }}
+
+      - name: Verify public endpoint
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS http://154.222.31.241:8777/health; then
+              echo
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "Public endpoint not reachable; check cloud security group for TCP 8777" >&2
+          exit 1

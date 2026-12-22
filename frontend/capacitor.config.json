@@ -3,8 +3,8 @@
   "appName": "Scrollwork",
   "webDir": "dist",
   "server": {
-    "url": "https://voice-assistant-86371.app.workbuddy.host/?sharecode=VGA7HYYQZ7",
-    "cleartext": false
+    "url": "http://154.222.31.241:8777",
+    "cleartext": true
   },
   "android": {
     "allowMixedContent": false

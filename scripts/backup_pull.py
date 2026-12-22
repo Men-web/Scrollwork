@@ -22,8 +22,8 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib import error, parse, request
 
-DEFAULT_BASE = "https://voice-assistant-86371.app.workbuddy.host"
-DEFAULT_SHARECODE = "VGA7HYYQZ7"
+DEFAULT_BASE = "http://154.222.31.241:8777"
+DEFAULT_SHARECODE = ""
 KEY_TABLES = [
     ("records", "日记"),
     ("favorites", "收藏"),
