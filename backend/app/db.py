@@ -67,7 +67,7 @@ def _migrate_legacy_columns() -> None:
 
         add_col("sessions", "role_prompt", "TEXT")
         add_col("sessions", "name", "TEXT DEFAULT '新会话'")
-        add_col("agent_configs", "assistant_name", "TEXT DEFAULT '语音助手'")
+        add_col("agent_configs", "assistant_name", "TEXT DEFAULT 'Scrollwork'")
         add_col("agent_configs", "assistant_subtitle", "TEXT DEFAULT '你的私人助理'")
         add_col("agent_configs", "assistant_avatar", "TEXT")
         add_col("favorites", "images", "TEXT")
@@ -89,7 +89,7 @@ def seed_defaults() -> None:
 
         if db.scalar(select(PromptSegment).where(PromptSegment.user_id == uid).limit(1)) is None:
             defaults = [
-                ("system", 0, True, "你是一个 helpful、简洁、诚实的中文语音助手。"),
+                ("system", 0, True, "你是一个 helpful、简洁、诚实的中文助手。"),
                 ("role", 1, True, "你的名字是小声。说话自然、口语化，不啰嗦。"),
                 ("memory", 2, True, ""),
                 ("tool", 3, True, "（本版工具规则：控制类操作前先向用户确认。）"),

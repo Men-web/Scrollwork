@@ -7,6 +7,6 @@ if not exist "%PY%" (
   pause
   exit /b 1
 )
-echo Starting voice-assistant backend  http://127.0.0.1:8000  (docs: /docs)
+echo Starting Scrollwork backend  http://127.0.0.1:8000  (docs: /docs)
 "%PY%" -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 pause

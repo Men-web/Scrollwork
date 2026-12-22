@@ -47,7 +47,7 @@ class AgentConfigOut(BaseModel):
     agent_provider: str
     asr_provider: str
     tts_provider: str
-    assistant_name: str = "语音助手"
+    assistant_name: str = "Scrollwork"
     assistant_subtitle: str = "你的私人助理"
     assistant_avatar: str | None = None
     model_config = {"from_attributes": True}
@@ -144,7 +144,7 @@ def get_agent_config(db: Session = Depends(get_db)):
         agent_provider=settings.AGENT_PROVIDER,
         asr_provider=settings.ASR_PROVIDER,
         tts_provider=settings.TTS_PROVIDER,
-        assistant_name=cfg.assistant_name or "语音助手",
+        assistant_name=cfg.assistant_name or "Scrollwork",
         assistant_subtitle=cfg.assistant_subtitle or "你的私人助理",
         assistant_avatar=cfg.assistant_avatar,
     )
@@ -159,7 +159,7 @@ def patch_agent_config(body: AgentConfigPatch, db: Session = Depends(get_db)):
         cfg.max_output_tokens = body.max_output_tokens
     # 助理身份（侧栏可编辑）
     if body.assistant_name is not None:
-        cfg.assistant_name = body.assistant_name.strip() or "语音助手"
+        cfg.assistant_name = body.assistant_name.strip() or "Scrollwork"
     if body.assistant_subtitle is not None:
         cfg.assistant_subtitle = body.assistant_subtitle.strip() or "你的私人助理"
     if body.assistant_avatar is not None:
@@ -184,7 +184,7 @@ def patch_agent_config(body: AgentConfigPatch, db: Session = Depends(get_db)):
         agent_provider=settings.AGENT_PROVIDER,
         asr_provider=settings.ASR_PROVIDER,
         tts_provider=settings.TTS_PROVIDER,
-        assistant_name=cfg.assistant_name or "语音助手",
+        assistant_name=cfg.assistant_name or "Scrollwork",
         assistant_subtitle=cfg.assistant_subtitle or "你的私人助理",
         assistant_avatar=cfg.assistant_avatar,
     )

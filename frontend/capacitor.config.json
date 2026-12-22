@@ -1,6 +1,6 @@
 {
   "appId": "com.voiceassistant.app",
-  "appName": "语音助手",
+  "appName": "Scrollwork",
   "webDir": "dist",
   "server": {
     "url": "https://voice-assistant-86371.app.workbuddy.host/?sharecode=VGA7HYYQZ7",

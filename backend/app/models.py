@@ -132,7 +132,7 @@ class AgentConfig(Base):
     user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), unique=True, index=True)
     max_output_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     # 助理身份（侧栏可编辑）：名字 / 副标题提示语 / 头像（/api/files/image 静态 URL 或 data URL）
-    assistant_name: Mapped[str] = mapped_column(String, default="语音助手")
+    assistant_name: Mapped[str] = mapped_column(String, default="Scrollwork")
     assistant_subtitle: Mapped[str] = mapped_column(String, default="你的私人助理")
     assistant_avatar: Mapped[str | None] = mapped_column(String, nullable=True)
 

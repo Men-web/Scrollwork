@@ -38,7 +38,7 @@ async function submitPin() {
 
 // 助理身份（侧栏点击编辑，存后端 agent-config，刷新不丢）
 const identityOpen = ref(false)
-const identity = ref({ assistant_name: '语音助手', assistant_subtitle: '你的私人助理', assistant_avatar: null })
+const identity = ref({ assistant_name: 'Scrollwork', assistant_subtitle: '你的私人助理', assistant_avatar: null })
 const avatarUploading = ref(false)
 const avatarInput = ref(null)
 
@@ -46,7 +46,7 @@ async function loadIdentity() {
   try {
     const cfg = await settingsApi.agentConfig()
     identity.value = {
-      assistant_name: cfg.assistant_name || '语音助手',
+      assistant_name: cfg.assistant_name || 'Scrollwork',
       assistant_subtitle: cfg.assistant_subtitle || '你的私人助理',
       assistant_avatar: cfg.assistant_avatar || null,
     }
@@ -134,7 +134,7 @@ onBeforeUnmount(() => {
   <div v-if="locked" class="ax-root ax-lock" :class="skinClass" :style="skinVars">
     <div class="ax-lock-card">
       <div class="ax-lock-mark">声</div>
-      <h1 class="ax-lock-title">语音助手</h1>
+      <h1 class="ax-lock-title">Scrollwork</h1>
       <p class="ax-lock-sub">仅限机主访问，请输入访问密码</p>
       <form class="ax-lock-form" @submit.prevent="submitPin">
         <input v-model="pin" type="password" inputmode="numeric" autocomplete="current-password"
@@ -212,7 +212,7 @@ onBeforeUnmount(() => {
           <input ref="avatarInput" type="file" accept="image/*" class="ax-hidden" @change="onAvatar" />
         </div>
       </div>
-      <div class="field"><label>名称</label><input v-model="identity.assistant_name" placeholder="语音助手" /></div>
+      <div class="field"><label>名称</label><input v-model="identity.assistant_name" placeholder="Scrollwork" /></div>
       <div class="field"><label>副标题 / 提示信息</label><input v-model="identity.assistant_subtitle" placeholder="你的私人助理" /></div>
       <div class="toolbar" style="justify-content:flex-end">
         <button type="button" class="ax-btn" @click="identityOpen = false">取消</button>

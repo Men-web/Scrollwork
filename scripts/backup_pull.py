@@ -95,7 +95,7 @@ def _human(n: int) -> str:
 
 def main() -> int:
     _print_utf8()
-    ap = argparse.ArgumentParser(description="让语音助手服务器备份并下载 ZIP 到本地")
+    ap = argparse.ArgumentParser(description="让 Scrollwork 服务器备份并下载 ZIP 到本地")
     ap.add_argument("--base", default=os.environ.get("VA_BASE", DEFAULT_BASE), help="服务器地址")
     ap.add_argument("--sharecode", default=os.environ.get("VA_SHARECODE", DEFAULT_SHARECODE), help="分享码，可留空")
     ap.add_argument("--pin", default=os.environ.get("VA_PIN", ""), help="访问密码（不填则运行时提示）")
