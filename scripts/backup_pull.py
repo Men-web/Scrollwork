@@ -22,7 +22,7 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib import error, parse, request
 
-DEFAULT_BASE = "http://154.222.31.241:8777"
+DEFAULT_BASE = "http://154.222.31.241"
 DEFAULT_SHARECODE = ""
 KEY_TABLES = [
     ("records", "日记"),
