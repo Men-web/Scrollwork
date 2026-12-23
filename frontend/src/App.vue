@@ -83,9 +83,8 @@ const NAV = [
   { to: '/favorites', label: '收藏', icon: 'bookmark', key: '3' },
   { to: '/ledger', label: '账本', icon: 'rows', key: '4' },
   { to: '/chat', label: '聊天', icon: 'chat', key: '5' },
-  { to: '/memory', label: '记忆', icon: 'memory', key: '6' },
+  { to: '/settings', label: '设置', icon: 'palette', key: '6' },
   { to: '/import', label: '导入', icon: 'download', key: '7' },
-  { to: '/settings', label: '设置', icon: 'palette', key: '8' },
 ]
 
 function isTyping(t) {
