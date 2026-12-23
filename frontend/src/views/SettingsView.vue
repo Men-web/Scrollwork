@@ -1,5 +1,6 @@
 <script setup>
 import { ref, onMounted, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { settingsApi, sessionsApi, memoryApi } from '../api/client'
 import { activeSkin, setSkin, setDensity } from '../styles/skins/state'
@@ -246,6 +247,9 @@ onMounted(load)
   <div class="ax-page">
     <div class="ax-page-head">
       <h1 class="ax-h1">设置</h1>
+      <div class="ax-head-actions">
+        <RouterLink to="/import" class="ax-btn is-primary"><Icon name="download" :size="16" />数据导入</RouterLink>
+      </div>
     </div>
 
     <!-- 视角选择：通用 / 某个会话（人设） -->

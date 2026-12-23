@@ -81,12 +81,11 @@ const NAV = [
   { to: '/today', label: '今日', icon: 'today', key: '1' },
   { to: '/diary', label: '日记', icon: 'diary', key: '2' },
   { to: '/favorites', label: '收藏', icon: 'bookmark', key: '3' },
-  { to: '/files', label: '文件', icon: 'folder', key: '4' },
-  { to: '/ledger', label: '账本', icon: 'rows', key: '5' },
-  { to: '/chat', label: '聊天', icon: 'chat', key: '6' },
-  { to: '/memory', label: '记忆', icon: 'memory', key: '7' },
-  { to: '/import', label: '导入', icon: 'download', key: '8' },
-  { to: '/settings', label: '设置', icon: 'palette', key: '9' },
+  { to: '/ledger', label: '账本', icon: 'rows', key: '4' },
+  { to: '/chat', label: '聊天', icon: 'chat', key: '5' },
+  { to: '/memory', label: '记忆', icon: 'memory', key: '6' },
+  { to: '/import', label: '导入', icon: 'download', key: '7' },
+  { to: '/settings', label: '设置', icon: 'palette', key: '8' },
 ]
 
 function isTyping(t) {
@@ -175,23 +174,11 @@ onBeforeUnmount(() => {
     </aside>
 
     <div class="ax-main">
-      <header class="ax-topbar">
-        <button type="button" class="ax-brand is-compact ax-brand-editable" @click="identityOpen = true">
-          <span class="ax-brand-mark">
-            <img v-if="identity.assistant_avatar" :src="identity.assistant_avatar" alt="头像" class="ax-brand-avatar" />
-            <template v-else>声</template>
-          </span>
-          <b>{{ identity.assistant_name }}</b>
-        </button>
-        <div class="ax-topbar-actions">
-          <button type="button" class="ax-icon-btn" aria-label="风格" @click="styleOpen = true"><Icon name="palette" /></button>
-        </div>
-      </header>
       <main class="ax-content"><RouterView /></main>
     </div>
 
     <nav class="ax-tabbar" aria-label="页面">
-      <RouterLink v-for="item in NAV.slice(0, 7)" :key="item.to" :to="item.to" class="ax-tab" active-class="is-on">
+      <RouterLink v-for="item in NAV.slice(0, 6)" :key="item.to" :to="item.to" class="ax-tab" active-class="is-on">
         <Icon :name="item.icon" :size="20" />
         <span>{{ item.label }}</span>
       </RouterLink>

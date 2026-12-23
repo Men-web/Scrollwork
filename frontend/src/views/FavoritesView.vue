@@ -1,10 +1,21 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Sheet from '../components/Sheet.vue'
-import { favoritesApi, imagesApi } from '../api/client'
+import { favoritesApi, filesApi, imagesApi } from '../api/client'
+import { formatSize, formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
+
+const route = useRoute()
+const router = useRouter()
+const tab = ref(route.query.tab === 'files' ? 'files' : 'favorites')
+watch(() => route.query.tab, (v) => { tab.value = v === 'files' ? 'files' : 'favorites' })
+function setTab(t) {
+  tab.value = t
+  router.replace({ path: '/favorites', query: t === 'files' ? { tab: 'files' } : {} })
+}
 
 const list = ref([])
 const tags = ref([])
@@ -109,19 +120,77 @@ async function removeTag(t) {
 
 function tagName(id) { return tags.value.find((t) => t.id === id)?.name || id }
 
-onMounted(load)
+// 文件（原「文件」页合并进来）
+const fileList = ref([])
+const uploading = ref(false)
+const fileInput = ref(null)
+const renaming = ref(null)
+const newName = ref('')
+
+async function loadFiles() {
+  try { const res = await filesApi.list({ limit: 100 }); fileList.value = res.items }
+  catch (e) { notifyError(e) }
+}
+
+async function onFilePick(e) {
+  const file = e.target.files?.[0]
+  if (!file) return
+  uploading.value = true
+  try {
+    await filesApi.upload(file)
+    pushToast('上传成功', 'success')
+    await loadFiles()
+  } catch (err) { notifyError(err) } finally {
+    uploading.value = false
+    e.target.value = ''
+  }
+}
+
+function openRename(f) { renaming.value = f.id; newName.value = f.name }
+
+async function saveRename() {
+  if (!newName.value.trim()) return pushToast('文件名不能为空', 'error')
+  try {
+    await filesApi.rename(renaming.value, newName.value.trim())
+    pushToast('已重命名', 'success')
+    renaming.value = null
+    await loadFiles()
+  } catch (e) { notifyError(e) }
+}
+
+async function removeFile(f) {
+  if (!confirm(`删除文件「${f.name}」？`)) return
+  try { await filesApi.remove(f.id); pushToast('已删除', 'success'); await loadFiles() }
+  catch (e) { notifyError(e) }
+}
+
+onMounted(() => { load(); loadFiles() })
 </script>
 
 <template>
   <div class="ax-page">
     <div class="ax-page-head">
-      <h1 class="ax-h1">收藏</h1>
+      <h1 class="ax-h1">{{ tab === 'files' ? '文件' : '收藏' }}</h1>
       <div class="ax-head-actions">
-        <button type="button" class="ax-btn" @click="tagOpen = true"><Icon name="rows" :size="16" />管理标签</button>
-        <button type="button" class="ax-btn is-primary" @click="openNew"><Icon name="plus" />加收藏</button>
+        <template v-if="tab === 'files'">
+          <button type="button" class="ax-btn is-primary" :disabled="uploading" @click="fileInput.click()">
+            <Icon name="plus" />{{ uploading ? '上传中…' : '上传文件' }}
+          </button>
+          <input ref="fileInput" type="file" class="ax-hidden" @change="onFilePick" />
+        </template>
+        <template v-else>
+          <button type="button" class="ax-btn" @click="tagOpen = true"><Icon name="rows" :size="16" />管理标签</button>
+          <button type="button" class="ax-btn is-primary" @click="openNew"><Icon name="plus" />加收藏</button>
+        </template>
       </div>
     </div>
 
+    <div class="chips" style="margin-bottom:14px">
+      <button type="button" class="chip" :class="{ on: tab === 'favorites' }" @click="setTab('favorites')">收藏</button>
+      <button type="button" class="chip" :class="{ on: tab === 'files' }" @click="setTab('files')">文件</button>
+    </div>
+
+    <template v-if="tab === 'favorites'">
     <div class="toolbar">
       <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
       <button v-for="t in tags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
@@ -154,6 +223,31 @@ onMounted(load)
     <EmptyState v-else icon="bookmark" title="还没有收藏" hint="把有用的图片、链接、文字收进来，打上标签">
       <button type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
     </EmptyState>
+    </template>
+
+    <template v-else>
+      <div v-if="fileList.length" class="cards">
+        <div v-for="f in fileList" :key="f.id" class="card">
+          <Icon name="doc" :size="26" />
+          <div class="card-title" style="word-break:break-all">{{ f.name }}</div>
+          <div class="ax-meta">{{ formatSize(f.size) }} · {{ f.mime_type }}</div>
+          <div class="ax-label">{{ formatTime(f.created_at) }}</div>
+          <div v-if="renaming === f.id" class="toolbar" style="margin:0">
+            <input v-model="newName" @keyup.enter="saveRename" />
+            <button type="button" class="ax-btn is-primary" @click="saveRename">保存</button>
+            <button type="button" class="ax-btn" @click="renaming = null">取消</button>
+          </div>
+          <div v-else class="card-actions">
+            <a class="ax-btn" :href="filesApi.downloadUrl(f.id)" target="_blank"><Icon name="download" :size="15" />下载</a>
+            <button type="button" class="ax-icon-btn" aria-label="重命名" title="重命名" @click="openRename(f)"><Icon name="edit" :size="16" /></button>
+            <button type="button" class="ax-icon-btn" aria-label="删除" @click="removeFile(f)"><Icon name="trash" :size="16" /></button>
+          </div>
+        </div>
+      </div>
+      <EmptyState v-else icon="folder" title="还没有文件" hint="上传后就能在聊天里点名让 AI 读">
+        <button type="button" class="ax-btn is-primary" @click="fileInput.click()">上传第一个文件</button>
+      </EmptyState>
+    </template>
 
     <Sheet :open="editorOpen" :title="editing ? '编辑收藏' : '加收藏'" side="right" @close="editorOpen = false">
       <div class="field">
