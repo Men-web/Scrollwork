@@ -1795,7 +1795,8 @@
 .ax-sheet,
 .ax-palette,
 .ax-lightbox,
-.ax-toast {
+.ax-toast,
+.ax-confirm {
   pointer-events: auto;
 }
 
