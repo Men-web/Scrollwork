@@ -1,3 +1,8 @@
+<script>
+// 模块级内存缓存：切走再回来先显示旧数据，再后台静默刷新（刷新页面后清空）
+const favCache = { byFilter: {}, tags: null, files: null }
+</script>
+
 <script setup>
 import { ref, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,6 +12,9 @@ import Sheet from '../components/Sheet.vue'
 import { favoritesApi, filesApi, imagesApi } from '../api/client'
 import { formatSize, formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
+import { confirmDialog } from '../composables/confirm'
+import { openLightbox } from '../composables/lightbox'
+import { useRefresh } from '../composables/refresh'
 
 const route = useRoute()
 const router = useRouter()
@@ -17,16 +25,17 @@ function setTab(t) {
   router.replace({ path: '/favorites', query: t === 'files' ? { tab: 'files' } : {} })
 }
 
-const list = ref([])
-const tags = ref([])
 const filterTag = ref('')
 const filterKind = ref('')
+function cacheKey() { return `${filterTag.value}|${filterKind.value}` }
+const initialCache = favCache.byFilter[cacheKey()]
+const list = ref(initialCache || [])
+const tags = ref(favCache.tags || [])
 const editorOpen = ref(false)
 const editing = ref(null)
 const tagOpen = ref(false)
 const newTag = ref('')
 const form = ref({ kind: 'text', content: '', title: '', tag_ids: [], images: [] })
-const lightbox = ref('')
 
 // 把用户输入补成可打开的绝对 URL；相对/裸域名一律补 https，避免被当成站内路由
 function normalizeUrl(raw) {
@@ -36,21 +45,32 @@ function normalizeUrl(raw) {
   return 'https://' + s.replace(/^\/+/, '')
 }
 
+function hostOf(raw) {
+  try { return new URL(normalizeUrl(raw)).hostname.replace(/^www\./, '') } catch { return '' }
+}
+
 const KINDS = [
   { v: 'text', label: '文字', icon: 'text' },
   { v: 'link', label: '链接', icon: 'link' },
   { v: 'image', label: '图片', icon: 'image' },
 ]
+const kindIcon = (v) => KINDS.find((k) => k.v === v)?.icon || 'dot'
+const kindLabel = (v) => KINDS.find((k) => k.v === v)?.label || v
+const imagesOfFav = (f) => (f.images?.length ? f.images : [f.content])
 
-async function load() {
+async function load({ silent = false } = {}) {
+  const key = cacheKey()
   try {
     const [f, t] = await Promise.all([
       favoritesApi.list({ tag_id: filterTag.value, kind: filterKind.value, limit: 100 }),
       favoritesApi.tags(),
     ])
-    list.value = f.items
+    favCache.byFilter[key] = f.items
+    favCache.tags = t
+    // 防止请求期间用户切换了筛选，把别的筛选结果盖到当前列表上
+    if (key === cacheKey()) list.value = f.items
     tags.value = t
-  } catch (e) { notifyError(e) }
+  } catch (e) { if (!silent) notifyError(e) }
 }
 
 function openNew() {
@@ -101,7 +121,8 @@ async function save() {
 }
 
 async function remove(f) {
-  if (!confirm('删除这条收藏？')) return
+  const ok = await confirmDialog({ title: '删除这条收藏', message: '删除后无法恢复。' })
+  if (!ok) return
   try { await favoritesApi.remove(f.id); pushToast('已删除', 'success'); await load() }
   catch (e) { notifyError(e) }
 }
@@ -113,7 +134,11 @@ async function addTag() {
 }
 
 async function removeTag(t) {
-  if (!confirm(`删除标签「${t.name}」？收藏本身不会被删除。`)) return
+  const ok = await confirmDialog({
+    title: '删除标签',
+    message: `标签「${t.name}」会从所有收藏上摘掉，收藏本身不会被删除。`,
+  })
+  if (!ok) return
   try { await favoritesApi.removeTag(t.id); await load() }
   catch (e) { notifyError(e) }
 }
@@ -121,15 +146,18 @@ async function removeTag(t) {
 function tagName(id) { return tags.value.find((t) => t.id === id)?.name || id }
 
 // 文件（原「文件」页合并进来）
-const fileList = ref([])
+const fileList = ref(favCache.files || [])
 const uploading = ref(false)
 const fileInput = ref(null)
 const renaming = ref(null)
 const newName = ref('')
 
-async function loadFiles() {
-  try { const res = await filesApi.list({ limit: 100 }); fileList.value = res.items }
-  catch (e) { notifyError(e) }
+async function loadFiles({ silent = false } = {}) {
+  try {
+    const res = await filesApi.list({ limit: 100 })
+    favCache.files = res.items
+    fileList.value = res.items
+  } catch (e) { if (!silent) notifyError(e) }
 }
 
 async function onFilePick(e) {
@@ -159,18 +187,29 @@ async function saveRename() {
 }
 
 async function removeFile(f) {
-  if (!confirm(`删除文件「${f.name}」？`)) return
+  const ok = await confirmDialog({ title: '删除文件', message: `文件「${f.name}」删除后无法恢复。` })
+  if (!ok) return
   try { await filesApi.remove(f.id); pushToast('已删除', 'success'); await loadFiles() }
   catch (e) { notifyError(e) }
 }
 
-onMounted(() => { load(); loadFiles() })
+const extOf = (name) => (String(name).split('.').pop() || '').slice(0, 4).toUpperCase() || 'FILE'
+
+onMounted(() => {
+  const hit = !!favCache.byFilter[cacheKey()]
+  if (favCache.files) fileList.value = favCache.files
+  load({ silent: hit })
+  loadFiles({ silent: hit })
+})
+useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true })]))
 </script>
 
 <template>
   <div class="ax-page">
     <div class="ax-page-head">
-      <h1 class="ax-h1">{{ tab === 'files' ? '文件' : '收藏' }}</h1>
+      <div>
+        <h1 class="ax-h1">{{ tab === 'files' ? '文件' : '收藏' }}</h1>
+      </div>
       <div class="ax-head-actions">
         <template v-if="tab === 'files'">
           <button type="button" class="ax-btn is-primary" :disabled="uploading" @click="fileInput.click()">
@@ -185,64 +224,79 @@ onMounted(() => { load(); loadFiles() })
       </div>
     </div>
 
-    <div class="chips" style="margin-bottom:14px">
-      <button type="button" class="chip" :class="{ on: tab === 'favorites' }" @click="setTab('favorites')">收藏</button>
-      <button type="button" class="chip" :class="{ on: tab === 'files' }" @click="setTab('files')">文件</button>
+    <div class="fv-tabs">
+      <div class="ax-seg">
+        <button type="button" class="ax-seg-item" :class="{ 'is-on': tab === 'favorites' }" @click="setTab('favorites')">
+          <Icon name="bookmark" :size="15" />收藏
+        </button>
+        <button type="button" class="ax-seg-item" :class="{ 'is-on': tab === 'files' }" @click="setTab('files')">
+          <Icon name="folder" :size="15" />文件
+        </button>
+      </div>
     </div>
 
     <template v-if="tab === 'favorites'">
-    <div class="toolbar">
-      <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
-      <button v-for="t in tags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
-      <span class="grow" />
-      <select v-model="filterKind" @change="load" class="ax-btn" style="padding:6px 10px">
-        <option value="">所有类型</option>
-        <option v-for="k in KINDS" :key="k.v" :value="k.v">{{ k.label }}</option>
-      </select>
-    </div>
-
-    <div v-if="list.length" class="cards">
-      <div v-for="f in list" :key="f.id" class="card">
-        <div class="ax-label">{{ KINDS.find(k=>k.v===f.kind)?.label || f.kind }}</div>
-        <div v-if="f.kind === 'image'" class="img-grid">
-          <div v-for="(img, i) in (f.images?.length ? f.images : [f.content])" :key="i" class="img-cell">
-            <img :src="img" alt="收藏图片" @click="lightbox = img" />
-          </div>
-        </div>
-        <a v-else-if="f.kind === 'link'" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title" style="text-decoration:none">{{ f.title || f.content }}</a>
-        <p v-else class="ax-sub" style="white-space:pre-wrap">{{ f.content }}</p>
-        <div class="chips">
-          <span v-for="tid in f.tag_ids" :key="tid" class="chip on">{{ tagName(tid) }}</span>
-        </div>
-        <div class="card-actions">
-          <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(f)"><Icon name="edit" :size="16" /></button>
-          <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(f)"><Icon name="trash" :size="16" /></button>
-        </div>
+      <div class="toolbar">
+        <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
+        <button v-for="t in tags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
+        <span class="grow" />
+        <select v-model="filterKind" @change="load" class="fv-select" aria-label="按类型筛选">
+          <option value="">所有类型</option>
+          <option v-for="k in KINDS" :key="k.v" :value="k.v">{{ k.label }}</option>
+        </select>
       </div>
-    </div>
-    <EmptyState v-else icon="bookmark" title="还没有收藏" hint="把有用的图片、链接、文字收进来，打上标签">
-      <button type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
-    </EmptyState>
+
+      <div v-if="list.length" class="cards ax-stagger">
+        <article v-for="f in list" :key="f.id" class="card fv-card">
+          <div class="fv-head">
+            <span class="badge"><Icon :name="kindIcon(f.kind)" :size="13" />{{ kindLabel(f.kind) }}</span>
+            <span v-if="f.kind === 'link' && hostOf(f.content)" class="ax-meta fv-host">{{ hostOf(f.content) }}</span>
+            <div class="card-actions">
+              <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(f)"><Icon name="edit" :size="16" /></button>
+              <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(f)"><Icon name="trash" :size="16" /></button>
+            </div>
+          </div>
+
+          <div v-if="f.kind === 'image'" class="img-grid">
+            <div v-for="(img, i) in imagesOfFav(f)" :key="i" class="img-cell">
+              <img :src="img" alt="收藏图片" @click="openLightbox(imagesOfFav(f), i, f.title || '')" />
+            </div>
+          </div>
+          <a v-else-if="f.kind === 'link'" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link">
+            {{ f.title || f.content }}
+            <Icon name="link" :size="14" />
+          </a>
+          <p v-else class="ax-sub fv-text">{{ f.content }}</p>
+
+          <div v-if="f.tag_ids?.length" class="chips">
+            <span v-for="tid in f.tag_ids" :key="tid" class="chip on">{{ tagName(tid) }}</span>
+          </div>
+        </article>
+      </div>
+      <EmptyState v-else icon="bookmark" title="还没有收藏" hint="把有用的图片、链接、文字收进来，打上标签">
+        <button type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
+      </EmptyState>
     </template>
 
     <template v-else>
-      <div v-if="fileList.length" class="cards">
-        <div v-for="f in fileList" :key="f.id" class="card">
-          <Icon name="doc" :size="26" />
-          <div class="card-title" style="word-break:break-all">{{ f.name }}</div>
-          <div class="ax-meta">{{ formatSize(f.size) }} · {{ f.mime_type }}</div>
-          <div class="ax-label">{{ formatTime(f.created_at) }}</div>
+      <div v-if="fileList.length" class="cards ax-stagger">
+        <article v-for="f in fileList" :key="f.id" class="card fv-file">
+          <span class="fv-ext">{{ extOf(f.name) }}</span>
+          <div class="fv-file-main">
+            <div class="card-title fv-file-name">{{ f.name }}</div>
+            <div class="ax-meta">{{ formatSize(f.size) }} · {{ formatTime(f.created_at) }}</div>
+          </div>
           <div v-if="renaming === f.id" class="toolbar" style="margin:0">
             <input v-model="newName" @keyup.enter="saveRename" />
-            <button type="button" class="ax-btn is-primary" @click="saveRename">保存</button>
-            <button type="button" class="ax-btn" @click="renaming = null">取消</button>
+            <button type="button" class="ax-btn is-primary is-sm" @click="saveRename">保存</button>
+            <button type="button" class="ax-btn is-sm" @click="renaming = null">取消</button>
           </div>
           <div v-else class="card-actions">
-            <a class="ax-btn" :href="filesApi.downloadUrl(f.id)" target="_blank"><Icon name="download" :size="15" />下载</a>
+            <a class="ax-btn is-sm" :href="filesApi.downloadUrl(f.id)" target="_blank"><Icon name="download" :size="15" />下载</a>
             <button type="button" class="ax-icon-btn" aria-label="重命名" title="重命名" @click="openRename(f)"><Icon name="edit" :size="16" /></button>
             <button type="button" class="ax-icon-btn" aria-label="删除" @click="removeFile(f)"><Icon name="trash" :size="16" /></button>
           </div>
-        </div>
+        </article>
       </div>
       <EmptyState v-else icon="folder" title="还没有文件" hint="上传后就能在聊天里点名让 AI 读">
         <button type="button" class="ax-btn is-primary" @click="fileInput.click()">上传第一个文件</button>
@@ -252,8 +306,10 @@ onMounted(() => { load(); loadFiles() })
     <Sheet :open="editorOpen" :title="editing ? '编辑收藏' : '加收藏'" side="right" @close="editorOpen = false">
       <div class="field">
         <label>类型</label>
-        <div class="chips">
-          <button v-for="k in KINDS" :key="k.v" type="button" class="chip" :class="{ on: form.kind===k.v }" @click="form.kind=k.v">{{ k.label }}</button>
+        <div class="ax-seg">
+          <button v-for="k in KINDS" :key="k.v" type="button" class="ax-seg-item" :class="{ 'is-on': form.kind===k.v }" @click="form.kind=k.v">
+            <Icon :name="k.icon" :size="14" />{{ k.label }}
+          </button>
         </div>
       </div>
       <div v-if="form.kind==='image'" class="field">
@@ -262,7 +318,7 @@ onMounted(() => { load(); loadFiles() })
         <div v-if="form.images.length" class="img-grid" style="margin-top:8px">
           <div v-for="(img, i) in form.images" :key="i" class="img-cell">
             <img :src="img" alt="预览" />
-            <button type="button" class="ax-icon-btn" @click="removeImage(i)"><Icon name="x" :size="12" /></button>
+            <button type="button" class="ax-icon-btn" aria-label="移除这张" @click="removeImage(i)"><Icon name="x" :size="12" /></button>
           </div>
         </div>
       </div>
@@ -287,12 +343,6 @@ onMounted(() => { load(); loadFiles() })
       </div>
     </Sheet>
 
-    <Teleport to="body">
-      <div v-if="lightbox" class="ax-backdrop" style="position:fixed;z-index:95;display:flex;align-items:center;justify-content:center" @click="lightbox=''">
-        <img :src="lightbox" alt="大图" style="max-width:92vw;max-height:86vh;border-radius:var(--ax-radius);box-shadow:var(--ax-shadow-pop)" />
-      </div>
-    </Teleport>
-
     <Sheet :open="tagOpen" title="管理标签" side="right" @close="tagOpen=false">
       <div class="field">
         <label>新建标签</label>
@@ -303,9 +353,40 @@ onMounted(() => { load(); loadFiles() })
       </div>
       <div class="chips">
         <span v-for="t in tags" :key="t.id" class="chip">{{ t.name }}
-          <button type="button" class="ax-icon-btn" style="width:18px;height:18px" @click="removeTag(t)"><Icon name="x" :size="12" /></button>
+          <button type="button" class="ax-chip-x" aria-label="删除标签" @click="removeTag(t)"><Icon name="x" :size="12" /></button>
         </span>
       </div>
     </Sheet>
   </div>
 </template>
+
+<style scoped>
+.fv-tabs { margin-bottom: 14px; }
+.fv-select {
+  padding: 6px 10px; border: var(--line); border-radius: var(--ax-radius-sm);
+  background: var(--ax-surface); color: var(--ax-fg); font: inherit; font-size: 13px;
+}
+.fv-card { align-content: start; }
+.fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.fv-head .card-actions { margin-left: auto; }
+.fv-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-link {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  text-decoration: none; overflow-wrap: anywhere; line-height: 1.45;
+}
+.fv-link .ax-ico { flex: none; color: var(--ax-accent); transform: translateY(2px); }
+.fv-link:hover { color: var(--ax-accent); }
+.fv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+
+.fv-file { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; align-items: center; }
+.fv-ext {
+  display: grid; place-items: center;
+  width: 46px; height: 46px;
+  border-radius: var(--ax-radius-sm);
+  background: var(--ax-accent-soft); color: var(--ax-accent);
+  font-family: var(--ax-font-mono); font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+}
+.fv-file-main { min-width: 0; display: grid; gap: 2px; }
+.fv-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-file .card-actions, .fv-file .toolbar { grid-column: 1 / -1; }
+</style>

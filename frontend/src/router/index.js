@@ -8,8 +8,9 @@ export const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', redirect: '/today' },
-    { path: '/today', component: load('TodayView'), meta: { label: '今日', icon: 'today' } },
+    { path: '/today', component: load('TodayView'), meta: { label: '总览', icon: 'today' } },
     { path: '/diary', component: load('DiaryView'), meta: { label: '日记', icon: 'diary' } },
+    { path: '/diary/:day', component: load('DiaryView'), meta: { label: '日记', icon: 'diary' } },
     { path: '/favorites', component: load('FavoritesView'), meta: { label: '收藏', icon: 'bookmark' } },
     { path: '/files', redirect: '/favorites?tab=files' },
     { path: '/ledger', component: load('LedgerView'), meta: { label: '账本', icon: 'rows' } },

@@ -47,6 +47,12 @@ export default {
     '--ax-label-track': '0.1em',
     '--ax-ease': 'steps(3)',
     '--ax-dur': '90ms',
+    '--ax-card-lift': '0px',
+    '--ax-blur': '0px',
+    '--ax-backdrop': 'rgba(28, 31, 29, 0.55)',
+    '--ax-glass': '#ffffff',
+    '--ax-ring': '0 0 0 2px #1c1f1d',
+    '--ax-toast-radius': '0px',
     '--ax-focus': '#d6452f'
   },
   css: `

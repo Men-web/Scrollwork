@@ -37,6 +37,10 @@ export default {
     '--ax-shadow': '0 0 0 1px rgba(255, 62, 165, 0.16), 0 14px 40px -22px rgba(124, 77, 255, 0.6)',
     '--ax-shadow-pop': '0 0 0 1px rgba(255, 62, 165, 0.35), 0 26px 70px -26px rgba(124, 77, 255, 0.8)',
     '--ax-btn-shadow-hover': '0 0 18px -6px rgba(255, 62, 165, 0.75)',
+    '--ax-card-lift': '-4px',
+    '--ax-glow': '0 0 24px -10px rgba(255, 62, 165, 0.75)',
+    '--ax-ring': '0 0 0 1px rgba(255, 62, 165, 0.4)',
+    '--ax-toast-radius': '14px',
     '--ax-focus': '#ff3ea5'
   },
   css: `

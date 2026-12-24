@@ -5,7 +5,7 @@ let seq = 0
 
 export function pushToast(message, type = 'info', timeout = 3200) {
   const id = ++seq
-  state.items.push({ id, message, type })
+  state.items.push({ id, message, type, timeout })
   if (timeout) setTimeout(() => dismissToast(id), timeout)
   return id
 }

@@ -5,6 +5,7 @@ import EmptyState from '../components/EmptyState.vue'
 import { filesApi } from '../api/client'
 import { formatSize, formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
+import { confirmDialog } from '../composables/confirm'
 
 const list = ref([])
 const uploading = ref(false)
@@ -45,7 +46,8 @@ async function saveRename() {
 }
 
 async function remove(f) {
-  if (!confirm(`删除文件「${f.name}」？`)) return
+  const ok = await confirmDialog({ title: '删除文件', message: `文件「${f.name}」删除后无法恢复。` })
+  if (!ok) return
   try { await filesApi.remove(f.id); pushToast('已删除', 'success'); await load() }
   catch (e) { notifyError(e) }
 }

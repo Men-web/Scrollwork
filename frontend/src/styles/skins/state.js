@@ -22,6 +22,10 @@ export function setDensity(value) {
   ui.density = value === 'compact' ? 'compact' : 'cozy'
 }
 
+export function setMotion(value) {
+  ui.motion = value === 'off' ? 'off' : 'auto'
+}
+
 // 皮肤的结构性 CSS 补丁（个别皮肤自定义按钮/辉光）单独注入
 let patch = null
 watch(
@@ -33,6 +37,16 @@ watch(
       document.head.appendChild(patch)
     }
     patch.textContent = skin.css || ''
+  },
+  { immediate: true },
+)
+
+// 动效开关写在 <html> 上：Teleport 到 body 的浮层（弹窗/提示/大图）也一起受影响
+watch(
+  () => ui.motion,
+  (motion) => {
+    if (typeof document === 'undefined') return
+    document.documentElement.dataset.axMotion = motion === 'off' ? 'off' : 'auto'
   },
   { immediate: true },
 )

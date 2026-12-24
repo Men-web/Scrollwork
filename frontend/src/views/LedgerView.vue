@@ -5,6 +5,8 @@ import EmptyState from '../components/EmptyState.vue'
 import Sheet from '../components/Sheet.vue'
 import { ledgerApi } from '../api/client'
 import { pushToast, notifyError } from '../composables/toast'
+import { confirmDialog } from '../composables/confirm'
+import { useRefresh } from '../composables/refresh'
 
 // 直观模型：账户(有初始余额) + 分类(自由文本) + 收支类型(kind)。
 // 底层仍是多维账本：账户/分类映射为两个维度，kind 是账目显式字段。
@@ -18,6 +20,45 @@ const balance = ref([])
 const stats = ref([])
 const statGroup = ref('month')
 const loading = ref(false)
+const formErr = ref('')
+
+// 筛选条件：类型 / 分类 / 标签（账户等维度值）
+const filterKind = ref('')
+const filterCategory = ref('')
+const filterTag = ref('')
+const hasFilter = computed(() => !!(filterKind.value || filterCategory.value || filterTag.value))
+const allTagValues = computed(() => {
+  const out = []
+  for (const d of dims.value) {
+    for (const v of (values.value[d.id] || [])) out.push({ id: v.id, name: v.name, dimId: d.id, dimName: d.name })
+  }
+  return out
+})
+const categoryOptions = computed(() => {
+  const s = new Set(categories.value.map((c) => c.name))
+  for (const e of entries.value) if (e.category) s.add(e.category)
+  return [...s]
+})
+const filteredEntries = computed(() => entries.value.filter((e) => {
+  if (filterKind.value && (e.kind || 'expense') !== filterKind.value) return false
+  if (filterCategory.value) {
+    const catVal = categoryDim.value ? valueName(e.tag_values?.[categoryDim.value.id]) : ''
+    if ((e.category || catVal) !== filterCategory.value) return false
+  }
+  if (filterTag.value) {
+    const inTags = Object.values(e.tag_values || {}).includes(filterTag.value)
+    const tag = allTagValues.value.find((t) => t.id === filterTag.value)
+    const inCatText = tag && tag.dimId === categoryDim.value?.id && e.category === tag.name
+    if (!inTags && !inCatText) return false
+  }
+  return true
+}))
+
+function clearFilters() {
+  filterKind.value = ''
+  filterCategory.value = ''
+  filterTag.value = ''
+}
 
 const accounts = computed(() => values.value[accountDim.value?.id] || [])
 const categories = computed(() => values.value[categoryDim.value?.id] || [])
@@ -47,6 +88,15 @@ function valueName(id) {
   return ''
 }
 
+function kindLabel(kind) {
+  return KINDS.find((k) => k.v === kind)?.label || '支出'
+}
+
+function categoryOf(e) {
+  if (e.category) return e.category
+  return categoryDim.value ? valueName(e.tag_values?.[categoryDim.value.id]) : ''
+}
+
 async function load() {
   loading.value = true
   try {
@@ -60,8 +110,19 @@ async function load() {
     values.value = Object.fromEntries(pairs)
 
     if (accountDim.value) balance.value = await ledgerApi.balance(accountDim.value.id)
-    const res = await ledgerApi.entries({ limit: 200 })
-    entries.value = res.items
+    // 分页拉全量，保证筛选覆盖所有账目
+    let offset = 0
+    let total = Infinity
+    const all = []
+    while (offset < total) {
+      const page = await ledgerApi.entries({ limit: 200, offset })
+      const batch = page.items || []
+      all.push(...batch)
+      total = page.total ?? all.length
+      if (!batch.length) break
+      offset += batch.length
+    }
+    entries.value = all
     await loadStats()
   } catch (e) { notifyError(e) } finally { loading.value = false }
 }
@@ -77,12 +138,14 @@ async function loadStats() {
 
 function openNew() {
   editing.value = null
+  formErr.value = ''
   form.value = { kind: 'expense', amount: '', day: new Date().toISOString().slice(0, 10), accountId: accounts.value[0]?.id || '', category: '', note: '' }
   entryOpen.value = true
 }
 
 function openEdit(e) {
   editing.value = e
+  formErr.value = ''
   const acctVal = accountDim.value ? e.tag_values?.[accountDim.value.id] : ''
   form.value = {
     kind: e.kind || 'expense', amount: e.amount, day: e.day,
@@ -92,8 +155,19 @@ function openEdit(e) {
 }
 
 async function saveEntry() {
-  if (!form.value.amount) return pushToast('请填金额', 'error')
-  if (!form.value.accountId && form.value.kind !== 'transfer') return pushToast('请选择账户', 'error')
+  const raw = String(form.value.amount ?? '').trim()
+  const num = Number(raw)
+  if (!raw || Number.isNaN(num) || num <= 0) {
+    formErr.value = '请输入金额'
+    pushToast('请输入金额', 'error')
+    return
+  }
+  if (!form.value.accountId && form.value.kind !== 'transfer') {
+    formErr.value = '请选择账户'
+    pushToast('请选择账户', 'error')
+    return
+  }
+  formErr.value = ''
   try {
     const tagValues = {}
     if (form.value.accountId && accountDim.value) tagValues[accountDim.value.id] = form.value.accountId
@@ -122,7 +196,9 @@ async function saveEntry() {
 
 async function removeEntry(entry) {
   const id = typeof entry === 'string' ? entry : entry?.id
-  if (!confirm('删除这笔账？') || !id) return
+  if (!id) return
+  const ok = await confirmDialog({ title: '删除这笔账', message: '删除后无法恢复，账户余额会同步变化。' })
+  if (!ok) return
   try { await ledgerApi.removeEntry(id); await load(); pushToast('已删除', 'success') }
   catch (err) { notifyError(err) }
 }
@@ -148,7 +224,11 @@ async function addCategory() {
 }
 
 async function removeValue(v) {
-  if (!confirm(`删除「${v.name}」？相关账目会解除关联。`)) return
+  const ok = await confirmDialog({
+    title: `删除「${v.name}」`,
+    message: '相关账目会解除关联，账目本身不会被删除。',
+  })
+  if (!ok) return
   try { await ledgerApi.removeValue(v.id); await load() }
   catch (e) { notifyError(e) }
 }
@@ -156,6 +236,7 @@ async function removeValue(v) {
 function openDict(tab) { dictTab.value = tab; dictName.value = ''; dictInitial.value = ''; dictOpen.value = true }
 
 onMounted(load)
+useRefresh(load)
 </script>
 
 <template>
@@ -173,17 +254,17 @@ onMounted(load)
 
     <div class="stat-row">
       <div v-for="b in balance" :key="b.value_id" class="stat-box">
-        <span class="ax-label">{{ b.name }}</span>
+        <span class="ax-label"><Icon name="wallet" :size="13" /> {{ b.name }}</span>
         <b>¥ {{ b.balance }}</b>
       </div>
-      <div v-if="!balance.length" class="ax-hint">到「账户」里添加一个账户（如微信、支付宝）并填初始余额，就能看到余额。</div>
+      <div v-if="!balance.length" class="ax-hint">添加账户后可查看余额</div>
     </div>
 
     <div class="toolbar">
       <span class="ax-label">统计</span>
-      <div class="seg">
-        <button type="button" :class="{on:statGroup==='month'}" @click="statGroup='month';loadStats()">按月</button>
-        <button type="button" :class="{on:statGroup==='week'}" @click="statGroup='week';loadStats()">按周</button>
+      <div class="ax-seg">
+        <button type="button" class="ax-seg-item" :class="{'is-on':statGroup==='month'}" @click="statGroup='month';loadStats()">按月</button>
+        <button type="button" class="ax-seg-item" :class="{'is-on':statGroup==='week'}" @click="statGroup='week';loadStats()">按周</button>
       </div>
     </div>
     <div v-if="stats.length" class="stat-row">
@@ -197,29 +278,69 @@ onMounted(load)
 
     <section>
       <h2 class="ax-h2" style="margin-bottom:10px">账目</h2>
-      <div v-if="entries.length" style="background:var(--ax-surface);border:var(--line);border-radius:var(--ax-radius);overflow:hidden">
-        <table class="ledger-table">
-          <thead><tr><th>日期</th><th>类型</th><th>金额</th><th>账户</th><th>分类</th><th>备注</th><th></th></tr></thead>
-          <tbody>
-            <tr v-for="e in entries" :key="e.id">
-              <td class="ax-meta">{{ e.day }}</td>
-              <td>
-                <span class="chip" :class="e.kind==='income'?'on':''">{{ KINDS.find(k=>k.v===e.kind)?.label || '支出' }}</span>
-              </td>
-              <td :class="e.kind==='income' ? 'money-in' : 'money-out'">
-                {{ e.kind==='income' ? '+' : e.kind==='expense' ? '-' : '' }}¥{{ e.amount }}
-              </td>
-              <td>{{ valueName(e.tag_values?.[accountDim?.id]) || '—' }}</td>
-              <td>{{ e.category || '—' }}</td>
-              <td class="ax-sub">{{ e.note || '—' }}</td>
-              <td>
-                <button type="button" class="ax-icon-btn" @click="openEdit(e)"><Icon name="edit" :size="15" /></button>
-                <button type="button" class="ax-icon-btn" @click="removeEntry(e.id)"><Icon name="trash" :size="15" /></button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+
+      <div v-if="entries.length" class="ledger-filters">
+        <div class="ax-seg">
+          <button type="button" class="ax-seg-item" :class="{'is-on':filterKind===''}" @click="filterKind=''">全部</button>
+          <button v-for="k in KINDS" :key="k.v" type="button" class="ax-seg-item" :class="{'is-on':filterKind===k.v}" @click="filterKind=k.v">{{ k.label }}</button>
+        </div>
+        <select v-model="filterCategory" aria-label="按分类筛选">
+          <option value="">全部分类</option>
+          <option v-for="c in categoryOptions" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <select v-model="filterTag" aria-label="按标签筛选">
+          <option value="">全部标签</option>
+          <option v-for="t in allTagValues" :key="t.id" :value="t.id">{{ t.dimName }} · {{ t.name }}</option>
+        </select>
+        <button v-if="hasFilter" type="button" class="ax-btn" @click="clearFilters">清除</button>
       </div>
+
+      <template v-if="entries.length">
+        <div class="ledger-table-wrap">
+          <table class="ledger-table">
+            <thead><tr><th>日期</th><th>类型</th><th class="is-num">金额</th><th>账户</th><th>分类</th><th>备注</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="e in filteredEntries" :key="e.id">
+                <td class="ax-meta">{{ e.day }}</td>
+                <td><span class="badge" :class="e.kind==='income'?'is-in':e.kind==='expense'?'is-out':''">{{ kindLabel(e.kind) }}</span></td>
+                <td class="is-num" :class="e.kind==='income' ? 'money-in' : e.kind==='expense' ? 'money-out' : ''">
+                  {{ e.kind==='income' ? '+' : e.kind==='expense' ? '-' : '' }}¥{{ e.amount }}
+                </td>
+                <td>{{ valueName(e.tag_values?.[accountDim?.id]) || '—' }}</td>
+                <td>{{ categoryOf(e) || '—' }}</td>
+                <td class="ax-sub">{{ e.note || '—' }}</td>
+                <td class="is-act">
+                  <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(e)"><Icon name="edit" :size="15" /></button>
+                  <button type="button" class="ax-icon-btn" aria-label="删除" @click="removeEntry(e.id)"><Icon name="trash" :size="15" /></button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="ledger-cards">
+          <div v-for="e in filteredEntries" :key="e.id" class="ledger-card">
+            <div class="ledger-card-top">
+              <span class="ax-meta">{{ e.day }}</span>
+              <span class="badge" :class="e.kind==='income'?'is-in':e.kind==='expense'?'is-out':''">{{ kindLabel(e.kind) }}</span>
+              <b class="ledger-card-amount" :class="e.kind==='income' ? 'money-in' : e.kind==='expense' ? 'money-out' : ''">
+                {{ e.kind==='income' ? '+' : e.kind==='expense' ? '-' : '' }}¥{{ e.amount }}
+              </b>
+            </div>
+            <div class="ledger-card-meta">
+              <span>账户：{{ valueName(e.tag_values?.[accountDim?.id]) || '—' }}</span>
+              <span>分类：{{ categoryOf(e) || '—' }}</span>
+              <span v-if="e.note">备注：{{ e.note }}</span>
+            </div>
+            <div class="ledger-card-actions">
+              <button type="button" class="ax-btn" @click="openEdit(e)"><Icon name="edit" :size="14" />编辑</button>
+              <button type="button" class="ax-btn" @click="removeEntry(e.id)"><Icon name="trash" :size="14" />删除</button>
+            </div>
+          </div>
+        </div>
+
+        <p v-if="!filteredEntries.length" class="ax-hint">没有符合筛选条件的账目</p>
+      </template>
       <EmptyState v-else-if="!loading" icon="rows" title="还没有账目" hint="点「记一笔」开始">
         <button type="button" class="ax-btn is-primary" @click="openNew">记第一笔</button>
       </EmptyState>
@@ -234,25 +355,26 @@ onMounted(load)
         </div>
       </div>
       <div class="field-row">
-        <div class="field"><label>金额</label><input v-model="form.amount" inputmode="decimal" placeholder="0.00" /></div>
+        <div class="field"><label>金额</label><input v-model="form.amount" inputmode="decimal" placeholder="0.00" @input="formErr=''" /></div>
         <div class="field"><label>日期</label><input type="date" v-model="form.day" /></div>
       </div>
       <div v-if="form.kind !== 'transfer'" class="field">
         <label>账户</label>
-        <select v-model="form.accountId">
+        <select v-model="form.accountId" @change="formErr=''">
           <option value="">请选择</option>
           <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
         </select>
       </div>
       <div class="field">
-        <label>分类（可直接输入新分类）</label>
-        <input v-model="form.category" list="category-options" placeholder="如 餐饮 / 交通 / 工资" />
+        <label>分类</label>
+        <input v-model="form.category" list="category-options" />
         <datalist id="category-options">
           <option v-for="c in categories" :key="c.id" :value="c.name" />
         </datalist>
       </div>
-      <div class="field"><label>备注（可选）</label><input v-model="form.note" /></div>
-      <div class="toolbar" style="justify-content:flex-end">
+      <div class="field"><label>备注</label><input v-model="form.note" /></div>
+      <div class="toolbar" style="justify-content:flex-end;align-items:center">
+        <span v-if="formErr" class="ledger-form-err">{{ formErr }}</span>
         <button type="button" class="ax-btn" @click="entryOpen=false">取消</button>
         <button type="button" class="ax-btn is-primary" @click="saveEntry">保存</button>
       </div>
@@ -260,22 +382,22 @@ onMounted(load)
 
     <!-- 账户 / 分类 字典 -->
     <Sheet :open="dictOpen" :title="dictTab==='account' ? '管理账户' : '管理分类'" side="right" @close="dictOpen=false">
-      <div class="seg">
-        <button type="button" :class="{on:dictTab==='account'}" @click="dictTab='account';dictName='';dictInitial=''">账户</button>
-        <button type="button" :class="{on:dictTab==='category'}" @click="dictTab='category';dictName='';dictInitial=''">分类</button>
+      <div class="ax-seg">
+        <button type="button" class="ax-seg-item" :class="{'is-on':dictTab==='account'}" @click="dictTab='account';dictName='';dictInitial=''">账户</button>
+        <button type="button" class="ax-seg-item" :class="{'is-on':dictTab==='category'}" @click="dictTab='category';dictName='';dictInitial=''">分类</button>
       </div>
       <div class="field">
         <label>{{ dictTab==='account' ? '新增账户' : '新增分类' }}</label>
         <div class="toolbar">
-          <input v-model="dictName" :placeholder="dictTab==='account'?'如 微信':'如 餐饮'" @keyup.enter="dictTab==='account'?addAccount():addCategory()" />
-          <input v-if="dictTab==='account'" v-model="dictInitial" placeholder="初始余额(可选)" style="width:130px" />
+          <input v-model="dictName" :placeholder="dictTab==='account'?'账户名称':'分类名称'" @keyup.enter="dictTab==='account'?addAccount():addCategory()" />
+          <input v-if="dictTab==='account'" v-model="dictInitial" placeholder="初始余额" style="width:130px" />
           <button type="button" class="ax-btn is-primary" @click="dictTab==='account'?addAccount():addCategory()">添加</button>
         </div>
       </div>
       <div class="chips">
         <span v-for="v in (dictTab==='account' ? accounts : categories)" :key="v.id" class="chip">
           {{ v.name }}<template v-if="dictTab==='account' && v.initial_balance"> ({{ v.initial_balance }})</template>
-          <button type="button" class="ax-icon-btn" style="width:18px;height:18px" @click="removeValue(v)"><Icon name="x" :size="12" /></button>
+          <button type="button" class="ax-chip-x" aria-label="删除" @click="removeValue(v)"><Icon name="x" :size="12" /></button>
         </span>
       </div>
     </Sheet>

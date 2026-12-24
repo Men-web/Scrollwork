@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import Icon from '../components/Icon.vue'
 import { memoryApi, sessionsApi, backupApi } from '../api/client'
 import { pushToast, notifyError } from '../composables/toast'
+import { confirmDialog } from '../composables/confirm'
 
 // V2 记忆页：投喂状态 + 手动投喂 + 检索验证（阶段3召回的前端落点）
 const ingestStatus = ref(null)
@@ -128,7 +129,14 @@ async function removeBackup(id) {
   } catch (e) { notifyError(e) }
 }
 async function restoreBackup(id) {
-  if (!window.confirm('恢复会用该快照覆盖当前全部数据（恢复前会自动留一份安全绳快照）。确定继续？')) return
+  const ok = await confirmDialog({
+    title: '恢复快照',
+    message: '恢复会用该快照覆盖当前全部数据（恢复前会自动留一份安全绳快照）。确定继续？',
+    confirmText: '恢复',
+    danger: true,
+    icon: 'refresh',
+  })
+  if (!ok) return
   backupBusy.value = true
   try {
     const r = await backupApi.restore(id)

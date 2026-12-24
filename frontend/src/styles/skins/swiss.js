@@ -43,6 +43,10 @@ export default {
     '--ax-label-track': '0.12em',
     '--ax-btn-w': '700',
     '--ax-row-pad': '14px',
+    '--ax-card-lift': '0px',
+    '--ax-blur': '0px',
+    '--ax-glass': '#ffffff',
+    '--ax-toast-radius': '0px',
     '--ax-focus': '#e2231a'
   }
 }

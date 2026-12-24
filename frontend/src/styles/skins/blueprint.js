@@ -44,6 +44,10 @@ export default {
     '--ax-title-track': '0.02em',
     '--ax-title-scale': '0.92',
     '--ax-label-track': '0.12em',
+    '--ax-card-lift': '0px',
+    '--ax-blur': '0px',
+    '--ax-glass': '#103255',
+    '--ax-toast-radius': '3px',
     '--ax-focus': '#6fd0ff'
   }
 }

@@ -43,6 +43,8 @@ export default {
     '--ax-title-w': '800',
     '--ax-title-scale': '1.08',
     '--ax-btn-w': '700',
+    '--ax-card-lift': '-5px',
+    '--ax-toast-radius': '999px',
     '--ax-focus': '#ff6a3d'
   },
   css: `
