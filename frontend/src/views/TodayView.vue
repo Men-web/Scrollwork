@@ -51,9 +51,11 @@ onMounted(async () => {
         <p class="ax-sub">{{ today }}</p>
       </div>
       <div class="ax-head-actions">
-        <button type="button" class="ax-btn" @click="router.push('/settings')">
-          <Icon name="palette" :size="16" />{{ activeSkin.name }}
-        </button>
+        <div class="ax-head-sub">
+          <button type="button" class="ax-btn" @click="router.push('/settings')">
+            <Icon name="palette" :size="16" />{{ activeSkin.name }}
+          </button>
+        </div>
       </div>
     </div>
 

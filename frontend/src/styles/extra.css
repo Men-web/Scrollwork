@@ -288,6 +288,152 @@ html[data-ax-motion='off'] *::after {
   .ax-toast-enter-from, .ax-toast-leave-to { transform: translateY(16px) scale(0.97); }
 }
 
+/* ---------- 锚定浮层（自绘下拉 / 日期）：不接管全屏，跟随皮肤 ---------- */
+@keyframes ax-pop-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+@keyframes ax-pop-in-up { from { opacity: 0; transform: translateY(6px) scale(0.98); } }
+.ax-pop-portal { z-index: 130 !important; }
+.ax-pop {
+  position: fixed;
+  pointer-events: auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: var(--line);
+  border-radius: var(--ax-radius);
+  background: var(--ax-surface);
+  box-shadow: var(--ax-shadow-pop);
+  animation: ax-pop-in var(--ax-dur) var(--ax-ease-out) both;
+}
+
+/* 触发器：长得跟输入框一致 */
+.ax-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  border: var(--line-strong);
+  border-radius: var(--ax-radius-sm);
+  background: var(--ax-surface);
+  color: var(--ax-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--ax-dur) var(--ax-ease),
+    box-shadow var(--ax-dur) var(--ax-ease),
+    background-color var(--ax-dur) var(--ax-ease);
+}
+.ax-select:hover { border-color: var(--ax-accent); }
+.ax-select.is-open,
+.ax-select:focus-visible { border-color: var(--ax-accent); box-shadow: var(--ax-ring); outline: 0; }
+.ax-select.is-empty { color: var(--ax-faint); }
+.ax-select.is-sm { width: auto; padding: 6px 10px; font-size: 13px; }
+.ax-select-val { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-select-lead, .ax-select-caret { flex: none; color: var(--ax-faint); }
+.ax-select-caret { transition: transform var(--ax-dur) var(--ax-ease); }
+.ax-select.is-open .ax-select-caret { transform: rotate(180deg); }
+
+.ax-select-list { display: grid; gap: 2px; padding: 4px; margin: 0; list-style: none; }
+.ax-select-opt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: calc(var(--ax-radius-sm) - 2px);
+  background: transparent;
+  color: var(--ax-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ax-dur) var(--ax-ease), color var(--ax-dur) var(--ax-ease);
+}
+.ax-select-opt.is-active { background: var(--ax-sunken); }
+.ax-select-opt.is-on { color: var(--ax-accent); font-weight: 600; }
+.ax-select-opt-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-select-opt-hint { flex: none; color: var(--ax-faint); font-size: 12px; }
+.ax-select-none { padding: 14px 10px; color: var(--ax-faint); font-size: 13px; text-align: center; }
+
+/* ---------- 月历 ---------- */
+.ax-cal { display: grid; gap: 6px; padding: 10px; width: 100%; max-width: 340px; margin: 0 auto; }
+.ax-cal-head { display: flex; align-items: center; gap: 4px; }
+.ax-cal-title {
+  flex: 1;
+  text-align: center;
+  font-family: var(--ax-font-display);
+  font-size: 15px;
+  font-weight: var(--ax-title-w);
+  letter-spacing: var(--ax-title-track);
+}
+.ax-cal-wds, .ax-cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.ax-cal-wd { padding: 2px 0; text-align: center; font-size: 11.5px; color: var(--ax-faint); }
+.ax-cal-wd.is-weekend { color: var(--ax-muted); }
+.ax-cal-grid { gap: 2px; touch-action: pan-y; }
+.ax-cal-cell {
+  position: relative;
+  aspect-ratio: 1;
+  min-height: 36px;
+  display: grid;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: var(--ax-radius-sm);
+  background: transparent;
+  color: var(--ax-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background-color var(--ax-dur) var(--ax-ease),
+    color var(--ax-dur) var(--ax-ease),
+    transform var(--ax-dur) var(--ax-ease);
+}
+.ax-cal-cell:hover:not(:disabled) { background: var(--ax-accent-soft); }
+.ax-cal-cell:active:not(:disabled) { transform: scale(0.9); }
+.ax-cal-cell.is-weekend:not(.is-on) { color: var(--ax-muted); }
+.ax-cal-cell.is-out { opacity: 0.42; }
+.ax-cal-cell.is-today { border-color: var(--ax-accent); font-weight: 700; }
+.ax-cal-cell.is-on { background: var(--ax-accent); border-color: transparent; color: var(--ax-accent-fg); font-weight: 700; }
+.ax-cal-cell:disabled { opacity: 0.26; cursor: default; }
+.ax-cal-dot {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--ax-accent);
+}
+.ax-cal-cell.is-on .ax-cal-dot { background: currentColor; }
+
+/* 整张卡片可点（点哪儿都进编辑），内部按钮自己拦住冒泡 */
+.card.is-clickable { cursor: pointer; }
+
+/* ---------- 页头：所有页面统一"主按钮在标题右侧右上角" ---------- */
+.ax-head-sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .ax-page-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px 8px;
+  }
+  .ax-page-head > :first-child { grid-column: 1; grid-row: 1; min-width: 0; }
+  /* 把按钮组摊平进页头网格：主按钮留在标题行右上角，次要按钮掉到第二行 */
+  .ax-head-actions { display: contents; }
+  .ax-head-actions > .is-primary { grid-column: 2; grid-row: 1; justify-self: end; }
+  .ax-head-actions > .ax-head-sub { grid-column: 1 / -1; grid-row: 2; }
+  /* 没有主按钮的页面：次要按钮直接留在标题行右侧 */
+  .ax-page-head:not(:has(.ax-head-actions > .is-primary)) .ax-head-actions > .ax-head-sub {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+  }
+  .ax-select, .chip { min-height: 40px; }
+  .chip { padding: 5px 13px; }
+}
+
 /* ---------- 通用工具条 / 表单 ---------- */
 .toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
 .toolbar .grow { flex: 1; }

@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Sheet from '../components/Sheet.vue'
+import Picker from '../components/Picker.vue'
 import { favoritesApi, filesApi, imagesApi } from '../api/client'
 import { formatSize, formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
@@ -56,6 +57,7 @@ const KINDS = [
 ]
 const kindIcon = (v) => KINDS.find((k) => k.v === v)?.icon || 'dot'
 const kindLabel = (v) => KINDS.find((k) => k.v === v)?.label || v
+const kindOptions = [{ value: '', label: '所有类型' }, ...KINDS.map((k) => ({ value: k.v, label: k.label }))]
 const imagesOfFav = (f) => (f.images?.length ? f.images : [f.content])
 
 async function load({ silent = false } = {}) {
@@ -218,7 +220,9 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
           <input ref="fileInput" type="file" class="ax-hidden" @change="onFilePick" />
         </template>
         <template v-else>
-          <button type="button" class="ax-btn" @click="tagOpen = true"><Icon name="rows" :size="16" />管理标签</button>
+          <div class="ax-head-sub">
+            <button type="button" class="ax-btn" @click="tagOpen = true"><Icon name="rows" :size="16" />管理标签</button>
+          </div>
           <button type="button" class="ax-btn is-primary" @click="openNew"><Icon name="plus" />加收藏</button>
         </template>
       </div>
@@ -240,10 +244,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
         <button v-for="t in tags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
         <span class="grow" />
-        <select v-model="filterKind" @change="load" class="fv-select" aria-label="按类型筛选">
-          <option value="">所有类型</option>
-          <option v-for="k in KINDS" :key="k.v" :value="k.v">{{ k.label }}</option>
-        </select>
+        <Picker v-model="filterKind" size="sm" :options="kindOptions" aria-label="按类型筛选" @change="load" />
       </div>
 
       <div v-if="list.length" class="cards ax-stagger">
@@ -362,10 +363,6 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
 
 <style scoped>
 .fv-tabs { margin-bottom: 14px; }
-.fv-select {
-  padding: 6px 10px; border: var(--line); border-radius: var(--ax-radius-sm);
-  background: var(--ax-surface); color: var(--ax-fg); font: inherit; font-size: 13px;
-}
 .fv-card { align-content: start; }
 .fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .fv-head .card-actions { margin-left: auto; }

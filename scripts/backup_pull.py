@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""本地一键备份：让服务器生成快照，并下载 ZIP 到本脚本旁的 backups/ 目录。
+"""本地一键备份：让服务器生成快照（含图片附件），并下载 ZIP 到桌面。
 
 用法（双击 backup_pull.bat 即可）：
     python backup_pull.py                 # 线上地址，提示输入访问密码
@@ -99,10 +99,10 @@ def main() -> int:
     ap.add_argument("--base", default=os.environ.get("VA_BASE", DEFAULT_BASE), help="服务器地址")
     ap.add_argument("--sharecode", default=os.environ.get("VA_SHARECODE", DEFAULT_SHARECODE), help="分享码，可留空")
     ap.add_argument("--pin", default=os.environ.get("VA_PIN", ""), help="访问密码（不填则运行时提示）")
-    ap.add_argument("--out", default="", help="本地保存目录（默认：脚本旁的 backups）")
+    ap.add_argument("--out", default="", help="本地保存目录（默认：桌面）")
     args = ap.parse_args()
 
-    out_dir = Path(args.out).expanduser() if args.out else Path(__file__).resolve().parent / "backups"
+    out_dir = Path(args.out).expanduser() if args.out else Path.home() / "Desktop"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     pin = args.pin.strip()

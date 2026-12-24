@@ -3,6 +3,8 @@ import { ref, computed, onMounted } from 'vue'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Sheet from '../components/Sheet.vue'
+import Picker from '../components/Picker.vue'
+import DateField from '../components/DateField.vue'
 import { ledgerApi } from '../api/client'
 import { pushToast, notifyError } from '../composables/toast'
 import { confirmDialog } from '../composables/confirm'
@@ -39,6 +41,16 @@ const categoryOptions = computed(() => {
   for (const e of entries.value) if (e.category) s.add(e.category)
   return [...s]
 })
+// 下拉选项（自绘 Picker 用）
+const accountOptions = computed(() => accounts.value.map((a) => ({ value: a.id, label: a.name })))
+const categoryFilterOptions = computed(() => [
+  { value: '', label: '全部分类' },
+  ...categoryOptions.value.map((c) => ({ value: c, label: c })),
+])
+const tagFilterOptions = computed(() => [
+  { value: '', label: '全部标签' },
+  ...allTagValues.value.map((t) => ({ value: t.id, label: `${t.dimName} · ${t.name}` })),
+])
 const filteredEntries = computed(() => entries.value.filter((e) => {
   if (filterKind.value && (e.kind || 'expense') !== filterKind.value) return false
   if (filterCategory.value) {
@@ -68,6 +80,21 @@ const categoryDim = computed(() => dims.value.find((d) => d.name === CATEGORY_DI
 const entryOpen = ref(false)
 const editing = ref(null)
 const form = ref({ kind: 'expense', amount: '', day: new Date().toISOString().slice(0, 10), accountId: '', category: '', note: '' })
+
+// 分类用"选标签"而不是下拉：已有分类直接点，未有的现写一个
+const addingCat = ref(false)
+const newCat = ref('')
+const extraCats = ref([])
+const catChips = computed(() => [...new Set([...categoryOptions.value, ...extraCats.value])])
+
+function commitNewCat() {
+  const name = newCat.value.trim()
+  if (!name) return
+  if (!catChips.value.includes(name)) extraCats.value.push(name)
+  form.value.category = name
+  newCat.value = ''
+  addingCat.value = false
+}
 
 const dictOpen = ref(false)
 const dictTab = ref('account')  // account | category
@@ -139,6 +166,9 @@ async function loadStats() {
 function openNew() {
   editing.value = null
   formErr.value = ''
+  addingCat.value = false
+  newCat.value = ''
+  extraCats.value = []
   form.value = { kind: 'expense', amount: '', day: new Date().toISOString().slice(0, 10), accountId: accounts.value[0]?.id || '', category: '', note: '' }
   entryOpen.value = true
 }
@@ -146,6 +176,9 @@ function openNew() {
 function openEdit(e) {
   editing.value = e
   formErr.value = ''
+  addingCat.value = false
+  newCat.value = ''
+  extraCats.value = []
   const acctVal = accountDim.value ? e.tag_values?.[accountDim.value.id] : ''
   form.value = {
     kind: e.kind || 'expense', amount: e.amount, day: e.day,
@@ -246,8 +279,10 @@ useRefresh(load)
         <h1 class="ax-h1">账本</h1>
       </div>
       <div class="ax-head-actions">
-        <button type="button" class="ax-btn" @click="openDict('account')"><Icon name="rows" :size="16" />账户</button>
-        <button type="button" class="ax-btn" @click="openDict('category')"><Icon name="rows" :size="16" />分类</button>
+        <div class="ax-head-sub">
+          <button type="button" class="ax-btn" @click="openDict('account')"><Icon name="rows" :size="16" />账户</button>
+          <button type="button" class="ax-btn" @click="openDict('category')"><Icon name="rows" :size="16" />分类</button>
+        </div>
         <button type="button" class="ax-btn is-primary" @click="openNew"><Icon name="plus" />记一笔</button>
       </div>
     </div>
@@ -284,14 +319,8 @@ useRefresh(load)
           <button type="button" class="ax-seg-item" :class="{'is-on':filterKind===''}" @click="filterKind=''">全部</button>
           <button v-for="k in KINDS" :key="k.v" type="button" class="ax-seg-item" :class="{'is-on':filterKind===k.v}" @click="filterKind=k.v">{{ k.label }}</button>
         </div>
-        <select v-model="filterCategory" aria-label="按分类筛选">
-          <option value="">全部分类</option>
-          <option v-for="c in categoryOptions" :key="c" :value="c">{{ c }}</option>
-        </select>
-        <select v-model="filterTag" aria-label="按标签筛选">
-          <option value="">全部标签</option>
-          <option v-for="t in allTagValues" :key="t.id" :value="t.id">{{ t.dimName }} · {{ t.name }}</option>
-        </select>
+        <Picker v-model="filterCategory" size="sm" :options="categoryFilterOptions" aria-label="按分类筛选" />
+        <Picker v-model="filterTag" size="sm" :options="tagFilterOptions" aria-label="按标签筛选" />
         <button v-if="hasFilter" type="button" class="ax-btn" @click="clearFilters">清除</button>
       </div>
 
@@ -356,21 +385,28 @@ useRefresh(load)
       </div>
       <div class="field-row">
         <div class="field"><label>金额</label><input v-model="form.amount" inputmode="decimal" placeholder="0.00" @input="formErr=''" /></div>
-        <div class="field"><label>日期</label><input type="date" v-model="form.day" /></div>
+        <div class="field"><label>日期</label><DateField v-model="form.day" /></div>
       </div>
       <div v-if="form.kind !== 'transfer'" class="field">
         <label>账户</label>
-        <select v-model="form.accountId" @change="formErr=''">
-          <option value="">请选择</option>
-          <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
+        <Picker v-model="form.accountId" :options="accountOptions" placeholder="请选择账户" @change="formErr=''" />
       </div>
       <div class="field">
         <label>分类</label>
-        <input v-model="form.category" list="category-options" />
-        <datalist id="category-options">
-          <option v-for="c in categories" :key="c.id" :value="c.name" />
-        </datalist>
+        <div class="chips">
+          <button
+            v-for="c in catChips" :key="c" type="button" class="chip"
+            :class="{ on: form.category === c }"
+            @click="form.category = form.category === c ? '' : c"
+          >{{ c }}</button>
+          <button type="button" class="chip" :class="{ on: addingCat }" @click="addingCat = !addingCat">
+            <Icon name="plus" :size="12" />新分类
+          </button>
+        </div>
+        <div v-if="addingCat" class="toolbar" style="margin:8px 0 0">
+          <input v-model="newCat" placeholder="输入新分类名称" @keyup.enter="commitNewCat" />
+          <button type="button" class="ax-btn is-primary is-sm" @click="commitNewCat">添加</button>
+        </div>
       </div>
       <div class="field"><label>备注</label><input v-model="form.note" /></div>
       <div class="toolbar" style="justify-content:flex-end;align-items:center">

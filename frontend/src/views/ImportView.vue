@@ -96,7 +96,11 @@ function done(s) {
         <h1 class="ax-h1">导入</h1>
         <p class="ax-sub">只导日记；预检只看条数、日期范围和图片匹配，不显示正文。重复导入会自动跳过已存在的条目。</p>
       </div>
-      <RouterLink to="/diary" class="ax-btn is-ghost"><Icon name="diary" :size="15" />去看日记</RouterLink>
+      <div class="ax-head-actions">
+        <div class="ax-head-sub">
+          <RouterLink to="/diary" class="ax-btn is-ghost"><Icon name="diary" :size="15" />去看日记</RouterLink>
+        </div>
+      </div>
     </div>
 
     <div class="import-grid">

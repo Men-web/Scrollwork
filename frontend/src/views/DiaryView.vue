@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
 import Sheet from '../components/Sheet.vue'
+import CalGrid from '../components/CalGrid.vue'
 import { recordsApi, imagesApi } from '../api/client'
 import { dayLabel, todayStr, summary } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
@@ -34,40 +35,19 @@ const uploading = ref(false)
 // 日历筛选
 const calendarOpen = ref(false)
 const selectedDay = ref('')
-const calYear = ref(new Date().getFullYear())
-const calMonth = ref(new Date().getMonth() + 1)
 const markedDays = ref(new Set())
-const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六']
 const WEEKDAY_FULL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
-
-const calCells = computed(() => {
-  const first = new Date(calYear.value, calMonth.value - 1, 1)
-  const days = new Date(calYear.value, calMonth.value, 0).getDate()
-  const cells = Array(first.getDay()).fill('')
-  for (let d = 1; d <= days; d++) {
-    cells.push(`${calYear.value}-${String(calMonth.value).padStart(2, '0')}-${String(d).padStart(2, '0')}`)
-  }
-  return cells
-})
 
 // 卡片左侧的日期徽标
 const dayNum = (day) => Number(String(day).slice(8)) || ''
 const weekday = (day) => WEEKDAY_FULL[new Date(day + 'T00:00:00').getDay()] || ''
 
 async function openCalendar() {
-  calYear.value = selectedDay.value ? Number(selectedDay.value.slice(0, 4)) : new Date().getFullYear()
-  calMonth.value = selectedDay.value ? Number(selectedDay.value.slice(5, 7)) : new Date().getMonth() + 1
   calendarOpen.value = true
   try {
     const res = await recordsApi.list({ limit: 5000 })
     markedDays.value = new Set(res.items.map((r) => r.day))
   } catch { /* 标记失败不影响日历选择 */ }
-}
-
-function shiftMonth(delta) {
-  const dt = new Date(calYear.value, calMonth.value - 1 + delta, 1)
-  calYear.value = dt.getFullYear()
-  calMonth.value = dt.getMonth() + 1
 }
 
 function pickDay(day) {
@@ -186,7 +166,9 @@ useRefresh(() => load())
         <h1 class="ax-h1">{{ isDayView ? `${dayLabel(dayParam)} · ${dayParam}` : '日记' }}</h1>
       </div>
       <div class="ax-head-actions">
-        <button type="button" class="ax-btn" @click="openCalendar"><Icon name="today" :size="16" />日历</button>
+        <div class="ax-head-sub">
+          <button type="button" class="ax-btn" @click="openCalendar"><Icon name="today" :size="16" />日历</button>
+        </div>
         <button type="button" class="ax-btn is-primary" @click="openNew(dayParam)"><Icon name="plus" />写日记</button>
       </div>
     </div>
@@ -198,7 +180,14 @@ useRefresh(() => load())
     </div>
 
     <div v-if="list.length" class="cards ax-stagger">
-      <article v-for="r in list" :key="r.id" class="card dx-card">
+      <!-- 整张卡片可点：点哪儿都直接进编辑；图片看大图、按钮各自拦住冒泡 -->
+      <article
+        v-for="r in list" :key="r.id" class="card dx-card is-clickable"
+        role="button" tabindex="0" :aria-label="`编辑 ${r.day} 的日记`"
+        @click="openEdit(r)"
+        @keydown.enter.self="openEdit(r)"
+        @keydown.space.self.prevent="openEdit(r)"
+      >
         <div class="dx-date">
           <b>{{ dayNum(r.day) }}</b>
           <small>{{ weekday(r.day) }}</small>
@@ -207,9 +196,9 @@ useRefresh(() => load())
           <div class="dx-head">
             <span class="ax-label">{{ dayLabel(r.day) }} · {{ r.day }}</span>
             <div class="card-actions">
-              <button v-if="!isDayView" type="button" class="ax-btn is-sm is-ghost" @click="router.push('/diary/' + r.day)">详情</button>
-              <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(r)"><Icon name="edit" :size="16" /></button>
-              <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(r)"><Icon name="trash" :size="16" /></button>
+              <button v-if="!isDayView" type="button" class="ax-btn is-sm is-ghost" @click.stop="router.push('/diary/' + r.day)">详情</button>
+              <button type="button" class="ax-icon-btn" aria-label="编辑" @click.stop="openEdit(r)"><Icon name="edit" :size="16" /></button>
+              <button type="button" class="ax-icon-btn" aria-label="删除" @click.stop="remove(r)"><Icon name="trash" :size="16" /></button>
             </div>
           </div>
           <div v-if="imagesOf(r.content).length" class="img-grid">
@@ -218,7 +207,7 @@ useRefresh(() => load())
               :key="i"
               :src="img"
               alt="日记图片"
-              @click="openLightbox(imagesOf(r.content), i, r.day)"
+              @click.stop="openLightbox(imagesOf(r.content), i, r.day)"
             />
           </div>
           <p v-if="textOf(r.content)" class="dx-body">{{ isDayView ? textOf(r.content) : summary(textOf(r.content), 100) }}</p>
@@ -237,21 +226,8 @@ useRefresh(() => load())
     </EmptyState>
 
     <Sheet :open="calendarOpen" title="按日期查看日记" side="center" @close="calendarOpen = false">
-      <div class="cal-head">
-        <button type="button" class="ax-icon-btn" aria-label="上个月" @click="shiftMonth(-1)"><Icon name="left" :size="16" /></button>
-        <b>{{ calYear }} 年 {{ calMonth }} 月</b>
-        <button type="button" class="ax-icon-btn" aria-label="下个月" @click="shiftMonth(1)"><Icon name="right" :size="16" /></button>
-      </div>
-      <div class="cal-grid">
-        <div v-for="w in WEEKDAYS" :key="w" class="cal-wd">{{ w }}</div>
-        <button v-for="(day, i) in calCells" :key="i" type="button" class="cal-cell"
-                :class="{ 'is-on': selectedDay === day, 'is-future': isFutureDay(day), 'is-today': day === todayStr() }"
-                :disabled="!day || isFutureDay(day)" @click="pickDay(day)">
-          <span>{{ day ? Number(day.slice(8)) : '' }}</span>
-          <i v-if="day && markedDays.has(day)" class="cal-dot" />
-        </button>
-      </div>
-      <div class="toolbar" style="justify-content:flex-end;margin-top:12px">
+      <CalGrid :value="selectedDay" :marked="[...markedDays]" @pick="pickDay" />
+      <div class="toolbar" style="justify-content:flex-end;margin-top:10px">
         <button type="button" class="ax-btn" @click="clearDay">查看全部日记</button>
       </div>
     </Sheet>
@@ -310,26 +286,6 @@ useRefresh(() => load())
 .dx-head { display: flex; align-items: center; gap: 8px; min-height: 34px; flex-wrap: wrap; }
 .dx-head .card-actions { margin-left: auto; }
 .cards > .load-more-row { grid-column: 1 / -1; }
-
-.cal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.cal-head b { font-family: var(--ax-font-display); font-size: 15px; }
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
-.cal-wd { text-align: center; font-size: 12px; color: var(--ax-muted); padding: 4px 0; }
-.cal-cell {
-  position: relative;
-  aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 2px; border: 1px solid transparent; border-radius: var(--ax-radius-sm);
-  background: transparent; color: var(--ax-fg); font: inherit; font-size: 13px; cursor: pointer;
-  transition: background-color var(--ax-dur) var(--ax-ease), transform var(--ax-dur) var(--ax-ease);
-}
-.cal-cell:hover:not(:disabled) { background: var(--ax-accent-soft); }
-.cal-cell:active:not(:disabled) { transform: scale(0.92); }
-.cal-cell.is-today { border-color: var(--ax-accent); }
-.cal-cell.is-on { background: var(--ax-accent); color: var(--ax-accent-fg, #fff); }
-.cal-cell.is-future { opacity: .32; }
-.cal-cell:disabled { cursor: default; }
-.cal-dot { width: 4px; height: 4px; border-radius: 50%; background: var(--ax-accent); }
-.cal-cell.is-on .cal-dot { background: currentColor; }
 
 @media (max-width: 600px) {
   .dx-card { gap: 10px; }
