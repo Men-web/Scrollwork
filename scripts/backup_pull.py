@@ -47,7 +47,10 @@ class Client:
         self.base = base.rstrip("/")
         self.sharecode = (sharecode or "").strip()
         self.timeout = timeout
-        self.opener = request.build_opener(request.HTTPCookieProcessor(CookieJar()))
+        self.opener = request.build_opener(
+            request.ProxyHandler({}),
+            request.HTTPCookieProcessor(CookieJar()),
+        )
 
     def _url(self, path: str) -> str:
         url = self.base + path
@@ -163,6 +166,7 @@ def main() -> int:
         print(f"服务器快照：{fname}")
         print(f"保存位置：{dest}（{_human(len(blob))}）")
         print(f"总行数：{manifest.get('total_rows', meta.get('total_rows', 0))}；" + "，".join(parts or ["暂无业务数据"]))
+        print(f"图片文件：{manifest.get('upload_files', 0)} 张（{_human(manifest.get('upload_bytes', 0))}）")
         print(f"备份时间：{manifest.get('created_at', meta.get('created_at', ''))}")
         return 0
     except RuntimeError as exc:
