@@ -77,7 +77,8 @@ def get_image(name: str):
     p = _upload_dir() / Path(name).name
     if not p.exists():
         raise not_found("图片", name)
-    return FileResponse(str(p))
+    # 图片物理名均带唯一 id 或内容哈希，可安全让浏览器长期缓存，切回页面不再重复下载
+    return FileResponse(str(p), headers={"Cache-Control": "private, max-age=604800, immutable"})
 
 
 class FilePatch(BaseModel):

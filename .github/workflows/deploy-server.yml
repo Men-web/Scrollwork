@@ -80,6 +80,9 @@ jobs:
             .venv/bin/pip install --upgrade pip
             .venv/bin/pip install -r requirements.txt
             mkdir -p data uploads static
+            # 保留服务器上已修改的访问密码，避免每次部署被 CI secret 覆盖回旧值
+            OLD_PIN=$(grep '^ACCESS_PIN=' .env 2>/dev/null | cut -d= -f2- || true)
+            [ -z "$OLD_PIN" ] && OLD_PIN="${ACCESS_PIN}"
             cat > .env <<EOF
             DB_URL=sqlite:////opt/scrollwork/backend/data/app.db
             APP_NAME=Scrollwork
@@ -91,7 +94,7 @@ jobs:
             UPLOAD_DIR=/opt/scrollwork/backend/uploads
             MAX_UPLOAD_MB=20
             DEFAULT_USER_ID=u_local
-            ACCESS_PIN=${ACCESS_PIN}
+            ACCESS_PIN=${OLD_PIN}
             MEMORY_INGEST_ENABLED=false
             FOLLOWUP_ENABLED=false
             EOF

@@ -12,10 +12,11 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import zipfile
 from datetime import datetime
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -108,10 +109,18 @@ def create_backup(db: Session, *, note: str = "") -> dict:
         "total_rows": sum(counts.values()),
     }
 
+    # 图片附件一并打包（uploads/ 下全部文件，ZIP 内保持 uploads/<相对路径>）
+    upload_dir = Path(settings.UPLOAD_DIR)
+    upload_paths = sorted(p for p in upload_dir.rglob("*") if p.is_file()) if upload_dir.is_dir() else []
+    manifest["upload_files"] = len(upload_paths)
+    manifest["upload_bytes"] = sum(p.stat().st_size for p in upload_paths)
+
     path = _zip_path(file_id)
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr(MANIFEST, json.dumps(manifest, ensure_ascii=False, indent=2))
         zf.writestr(DATA, json.dumps(payload, ensure_ascii=False))
+        for fp in upload_paths:
+            zf.write(fp, arcname=f"uploads/{fp.relative_to(upload_dir).as_posix()}")
 
     _prune()
     return {
@@ -121,6 +130,7 @@ def create_backup(db: Session, *, note: str = "") -> dict:
         "note": note,
         "table_counts": counts,
         "total_rows": manifest["total_rows"],
+        "upload_files": manifest["upload_files"],
         "size": path.stat().st_size,
     }
 
@@ -194,7 +204,7 @@ def delete_backup(file_id: str) -> dict:
 
 # ---------- 恢复 ----------
 def restore_backup(db: Session, file_id: str) -> dict:
-    """从快照恢复：先给当前库留一份安全绳快照，再清库按依赖序导入。"""
+    """从快照恢复：先留安全绳快照，再清库按依赖序导入，并还原 uploads 图片。"""
     manifest, data = _read_archive(file_id)
     if manifest.get("format_version") != FORMAT_VERSION:
         raise bad_request("备份格式版本不兼容")
@@ -208,6 +218,9 @@ def restore_backup(db: Session, file_id: str) -> dict:
         raise bad_request(f"备份含未知表：{', '.join(sorted(unknown))}")
 
     restored: dict[str, int] = {}
+    restored_uploads = 0
+    written_files: list[Path] = []
+    upload_root = Path(settings.UPLOAD_DIR).resolve()
     try:
         # 反向删（子表先删），避免外键约束
         for table in reversed(tables):
@@ -219,9 +232,31 @@ def restore_backup(db: Session, file_id: str) -> dict:
             for row in rows:
                 db.execute(table.insert(), row)
             restored[table.name] = len(rows)
+
+        # 还原图片附件：覆盖同名文件、补齐缺失文件，不删除 uploads 中已有的其他文件
+        upload_root.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(_zip_path(file_id), "r") as zf:
+            for info in zf.infolist():
+                if info.is_dir() or not info.filename.startswith("uploads/"):
+                    continue
+                rel = PurePosixPath(info.filename[len("uploads/"):])
+                if not rel.parts or rel.is_absolute() or any(p in ("..", ".") for p in rel.parts):
+                    continue
+                target = (upload_root / Path(*rel.parts)).resolve()
+                if upload_root not in target.parents:
+                    continue
+                target.parent.mkdir(parents=True, exist_ok=True)
+                if not target.exists():
+                    written_files.append(target)
+                with zf.open(info) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+                restored_uploads += 1
+
         db.commit()
     except Exception as exc:
         db.rollback()
+        for fp in written_files:
+            fp.unlink(missing_ok=True)
         raise ApiError(500, "RESTORE_FAILED", "恢复失败，已回滚", {"error": str(exc)})
 
     return {
@@ -230,6 +265,7 @@ def restore_backup(db: Session, file_id: str) -> dict:
         "safety_backup": safety["id"],
         "table_counts": restored,
         "total_rows": sum(restored.values()),
+        "restored_uploads": restored_uploads,
     }
 
 

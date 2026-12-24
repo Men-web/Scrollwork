@@ -25,6 +25,7 @@ frontend/android/local.properties
 
 # ---- 本地备份与打包产物（含个人数据，绝不入库）----
 scripts/backups/
+scripts/backup_pull.ps1
 release/*.apk
 
 # ---- 杂项 ----
