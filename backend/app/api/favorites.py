@@ -71,6 +71,10 @@ def _images_of(f: Favorite) -> list[str]:
     return [f.content] if f.kind == "image" and f.content else []
 
 
+def _images_to_json(images: list[str]) -> str | None:
+    return json.dumps(images, ensure_ascii=False) if images else None
+
+
 def _out(db: Session, f: Favorite) -> FavoriteOut:
     tag_ids = _links_for(db, f.id)
     tags = []
@@ -165,9 +169,8 @@ def create_favorite(body: FavoriteIn, db: Session = Depends(get_db)):
         raise bad_request("kind 非法", {"kind": body.kind})
     _check_tags(db, body.tag_ids)
     content = body.content
-    images_json = None
+    images_json = _images_to_json(body.images)
     if body.kind == "image" and body.images:
-        images_json = json.dumps(body.images, ensure_ascii=False)
         content = content or body.images[0]  # 兼容旧版：content 仍是首图
     f = Favorite(user_id=settings.DEFAULT_USER_ID, kind=body.kind, content=content,
                  images=images_json, title=body.title)
@@ -200,7 +203,7 @@ def patch_favorite(fid: str, body: FavoritePatch, db: Session = Depends(get_db))
     if body.content is not None:
         f.content = body.content
     if body.images is not None:
-        f.images = json.dumps(body.images, ensure_ascii=False) if body.images else None
+        f.images = _images_to_json(body.images)
         if f.kind == "image" and body.images:
             f.content = body.images[0]  # 兼容旧版首图
     db.commit()

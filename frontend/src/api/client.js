@@ -98,6 +98,7 @@ export const recordsApi = {
 
 export const favoritesApi = {
   list: (query) => api.get('/api/favorites', query),
+  get: (id) => api.get(`/api/favorites/${id}`),
   create: (body) => api.post('/api/favorites', body),
   update: (id, body) => api.patch(`/api/favorites/${id}`, body),
   remove: (id) => api.delete(`/api/favorites/${id}`),

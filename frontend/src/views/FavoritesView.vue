@@ -58,7 +58,7 @@ const KINDS = [
 const kindIcon = (v) => KINDS.find((k) => k.v === v)?.icon || 'dot'
 const kindLabel = (v) => KINDS.find((k) => k.v === v)?.label || v
 const kindOptions = [{ value: '', label: '所有类型' }, ...KINDS.map((k) => ({ value: k.v, label: k.label }))]
-const imagesOfFav = (f) => (f.images?.length ? f.images : [f.content])
+const imagesOfFav = (f) => (f.images?.length ? f.images : (f.kind === 'image' && f.content ? [f.content] : []))
 
 async function load({ silent = false } = {}) {
   const key = cacheKey()
@@ -83,9 +83,16 @@ function openNew() {
 
 function openEdit(f) {
   editing.value = f
-  form.value = { kind: f.kind, content: f.content, title: f.title || '', tag_ids: f.tag_ids || [], images: [...(f.images || [])] }
+  const imgs = imagesOfFav(f)
+  form.value = {
+    kind: f.kind,
+    content: f.kind === 'image' && imgs.length && f.content === imgs[0] ? '' : f.content,
+    title: f.title || '', tag_ids: f.tag_ids || [], images: [...imgs],
+  }
   editorOpen.value = true
 }
+
+function openDetail(f) { router.push(`/favorites/${f.id}`) }
 
 async function onImagesPick(e) {
   const files = [...(e.target.files || [])]
@@ -111,7 +118,7 @@ async function save() {
     if (form.value.kind === 'image' && form.value.images.length) content = form.value.images[0]  // 兼容旧版首图字段
     const body = {
       kind: form.value.kind, content,
-      images: form.value.kind === 'image' ? form.value.images : [],
+      images: form.value.images,
       title: form.value.title || null, tag_ids: form.value.tag_ids,
     }
     if (editing.value) await favoritesApi.update(editing.value.id, body)
@@ -141,7 +148,11 @@ async function removeTag(t) {
     message: `标签「${t.name}」会从所有收藏上摘掉，收藏本身不会被删除。`,
   })
   if (!ok) return
-  try { await favoritesApi.removeTag(t.id); await load() }
+  try {
+    await favoritesApi.removeTag(t.id)
+    if (filterTag.value === t.id) filterTag.value = ''
+    await load()
+  }
   catch (e) { notifyError(e) }
 }
 
@@ -248,26 +259,27 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
       </div>
 
       <div v-if="list.length" class="cards ax-stagger">
-        <article v-for="f in list" :key="f.id" class="card fv-card">
+        <article v-for="f in list" :key="f.id" class="card fv-card" @click="openDetail(f)">
           <div class="fv-head">
             <span class="badge"><Icon :name="kindIcon(f.kind)" :size="13" />{{ kindLabel(f.kind) }}</span>
             <span v-if="f.kind === 'link' && hostOf(f.content)" class="ax-meta fv-host">{{ hostOf(f.content) }}</span>
             <div class="card-actions">
-              <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(f)"><Icon name="edit" :size="16" /></button>
-              <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(f)"><Icon name="trash" :size="16" /></button>
+              <button type="button" class="ax-icon-btn" aria-label="编辑" @click.stop="openEdit(f)"><Icon name="edit" :size="16" /></button>
+              <button type="button" class="ax-icon-btn" aria-label="删除" @click.stop="remove(f)"><Icon name="trash" :size="16" /></button>
             </div>
           </div>
 
-          <div v-if="f.kind === 'image'" class="img-grid">
+          <h3 v-if="f.title" class="card-title fv-card-title">{{ f.title }}</h3>
+          <div v-if="imagesOfFav(f).length" class="img-grid">
             <div v-for="(img, i) in imagesOfFav(f)" :key="i" class="img-cell">
-              <img :src="img" alt="收藏图片" @click="openLightbox(imagesOfFav(f), i, f.title || '')" />
+              <img :src="img" alt="收藏图片" @click.stop="openLightbox(imagesOfFav(f), i, f.title || '')" />
             </div>
           </div>
-          <a v-else-if="f.kind === 'link'" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link">
-            {{ f.title || f.content }}
+          <a v-if="f.kind === 'link' && f.content" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
+            {{ f.content }}
             <Icon name="link" :size="14" />
           </a>
-          <p v-else class="ax-sub fv-text">{{ f.content }}</p>
+          <p v-else-if="f.kind !== 'image' && f.content" class="ax-sub fv-text">{{ f.content }}</p>
 
           <div v-if="f.tag_ids?.length" class="chips">
             <span v-for="tid in f.tag_ids" :key="tid" class="chip on">{{ tagName(tid) }}</span>
@@ -313,7 +325,12 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
           </button>
         </div>
       </div>
-      <div v-if="form.kind==='image'" class="field">
+      <div v-if="form.kind!=='image'" class="field">
+        <label>{{ form.kind==='link' ? '网址（自动补全 https）' : '内容（可多行）' }}</label>
+        <textarea v-if="form.kind==='text'" v-model="form.content" rows="5" placeholder="写点什么…" />
+        <input v-else v-model="form.content" placeholder="example.com 或 https://…" />
+      </div>
+      <div class="field">
         <label>图片（可多选，已选 {{ form.images.length }} 张）</label>
         <input type="file" accept="image/*" multiple @change="onImagesPick" />
         <div v-if="form.images.length" class="img-grid" style="margin-top:8px">
@@ -322,10 +339,6 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
             <button type="button" class="ax-icon-btn" aria-label="移除这张" @click="removeImage(i)"><Icon name="x" :size="12" /></button>
           </div>
         </div>
-      </div>
-      <div v-if="form.kind!=='image'" class="field">
-        <label>{{ form.kind==='link' ? '网址（自动补全 https）' : '内容' }}</label>
-        <input v-model="form.content" :placeholder="form.kind==='link'?'example.com 或 https://…':'写点什么…'" />
       </div>
       <div class="field">
         <label>标题 / 备注（可选）</label>
@@ -363,7 +376,8 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
 
 <style scoped>
 .fv-tabs { margin-bottom: 14px; }
-.fv-card { align-content: start; }
+.fv-card { align-content: start; cursor: pointer; }
+.fv-card-title { margin: 0 0 6px; }
 .fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .fv-head .card-actions { margin-left: auto; }
 .fv-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
