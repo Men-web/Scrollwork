@@ -183,10 +183,71 @@ function setBlockTa(el, i) {
   blockTas[i] = el
 }
 
+function scrollParentOf(el) {
+  let p = el?.parentElement
+  while (p) {
+    if (/(auto|scroll)/.test(getComputedStyle(p).overflowY)) return p
+    p = p.parentElement
+  }
+  return document.scrollingElement || document.documentElement
+}
+
+// 用镜像 div 量出光标在 textarea 内的纵向偏移，避免长文本编辑时视口停在半截
+function caretOffsetInTa(ta) {
+  const cs = getComputedStyle(ta)
+  const mirror = document.createElement('div')
+  const props = [
+    'boxSizing', 'width', 'fontFamily', 'fontSize', 'fontWeight', 'fontStyle',
+    'lineHeight', 'letterSpacing', 'paddingTop', 'paddingRight', 'paddingBottom',
+    'paddingLeft', 'borderTopWidth', 'borderLeftWidth', 'whiteSpace', 'wordWrap',
+    'overflowWrap', 'textIndent',
+  ]
+  props.forEach((p) => { mirror.style[p] = cs[p] })
+  mirror.style.position = 'absolute'
+  mirror.style.visibility = 'hidden'
+  mirror.style.top = '0'
+  mirror.style.left = '-9999px'
+  mirror.style.height = 'auto'
+  mirror.style.overflow = 'hidden'
+  const pos = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
+  mirror.textContent = ta.value.slice(0, pos)
+  const marker = document.createElement('span')
+  marker.textContent = ta.value.slice(pos) || '.'
+  mirror.appendChild(marker)
+  document.body.appendChild(mirror)
+  const lineH = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5
+  const y = marker.offsetTop + lineH / 2
+  document.body.removeChild(mirror)
+  return y
+}
+
+function keepCaretVisible(ta) {
+  if (!ta || !editOpen.value) return
+  const box = scrollParentOf(ta)
+  const viewH = window.visualViewport?.height || window.innerHeight
+  const topSafe = 64
+  const bottomSafe = Math.min(140, viewH * 0.22)
+  const caretY = ta.getBoundingClientRect().top + caretOffsetInTa(ta) - (ta.scrollTop || 0)
+  let delta = 0
+  if (caretY > viewH - bottomSafe) delta = caretY - (viewH - bottomSafe)
+  else if (caretY < topSafe) delta = caretY - topSafe
+  if (!delta) return
+  if (box === document.scrollingElement || box === document.documentElement || box === document.body) {
+    window.scrollBy(0, delta)
+  } else {
+    box.scrollTop += delta
+  }
+}
+
 function growBlockTa(el) {
   if (!el) return
+  const box = scrollParentOf(el)
+  const prevTop = box.scrollTop
   el.style.height = 'auto'
   el.style.height = Math.max(el.scrollHeight, 44) + 'px'
+  // 高度重算时别让浏览器把视口拽回中段
+  if (box.scrollTop !== prevTop) box.scrollTop = prevTop
+  if (el === blockTas[activeBlockIdx]) keepCaretVisible(el)
 }
 
 function growAllBlocks() {
@@ -216,6 +277,7 @@ function serializeBlocks(blocks) {
 
 function onBlockFocus(i) {
   activeBlockIdx = i
+  nextTick(() => keepCaretVisible(blockTas[i]))
 }
 
 // ---- 自动保存 + 未保存离开提醒 ----
@@ -307,6 +369,7 @@ function insertBlockImage(url) {
     blocks.splice(idx, 0, { type: 'img', value: url })
   }
   growAllBlocks()
+  nextTick(() => keepCaretVisible(blockTas[activeBlockIdx]))
   scheduleAutoSave()
 }
 
@@ -332,9 +395,10 @@ function focusEditorStart() {
     growAllBlocks()
     const ta = blockTas[0]
     activeBlockIdx = 0
-    if (ta) ta.focus({ preventScroll: true })
-    const main = document.querySelector('.ax-main')
-    if (main) main.scrollTop = 0
+    if (ta) {
+      ta.focus({ preventScroll: true })
+      keepCaretVisible(ta)
+    }
   })
 }
 
@@ -466,7 +530,7 @@ function editAt(r, b, ev) {
     ta.focus({ preventScroll: true })
     const pos = offset != null ? Math.min(offset, ta.value.length) : ta.value.length
     ta.setSelectionRange(pos, pos)
-    ta.scrollIntoView({ block: 'nearest', behavior: 'auto' })
+    keepCaretVisible(ta)
   })
 }
 
@@ -919,4 +983,6 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
 <style>
 /* 详情整屏阅读时隐藏右下角悬浮换肤按钮，避免遮挡正文 */
 .ax-root:has(.dd-shell) .ax-fab { display: none; }
+/* 编辑时关闭滚动锚定，避免输入框长高时浏览器把视口拽回中段 */
+.ax-root:has(.dd-editor) .ax-main { overflow-anchor: none; }
 </style>
