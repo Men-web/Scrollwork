@@ -15,6 +15,7 @@ from app.schemas.common import Paginated
 router = APIRouter(tags=["收藏"])
 
 KINDS = {"image", "link", "text", "file_view"}
+ARCHIVE_TAG_NAME = "归档"
 
 
 class FavoriteIn(BaseModel):
@@ -103,8 +104,25 @@ def _replace_links(db: Session, fid: str, tag_ids: list[str]) -> None:
 
 
 # ---------- tags ----------
+def _ensure_archive_tag(db: Session) -> FavoriteTag:
+    """固定「归档」标签：首次访问时自动创建，一直存在且不允许删除/改名。"""
+    t = db.scalar(
+        select(FavoriteTag).where(
+            FavoriteTag.user_id == settings.DEFAULT_USER_ID,
+            FavoriteTag.name == ARCHIVE_TAG_NAME,
+        )
+    )
+    if not t:
+        t = FavoriteTag(user_id=settings.DEFAULT_USER_ID, name=ARCHIVE_TAG_NAME)
+        db.add(t)
+        db.commit()
+        db.refresh(t)
+    return t
+
+
 @router.get("/favorite-tags", response_model=list[TagOut])
 def list_tags(db: Session = Depends(get_db)):
+    _ensure_archive_tag(db)
     return list(db.scalars(select(FavoriteTag).where(FavoriteTag.user_id == settings.DEFAULT_USER_ID).order_by(FavoriteTag.name)).all())
 
 
@@ -125,6 +143,8 @@ def patch_tag(tid: str, body: TagIn, db: Session = Depends(get_db)):
     t = db.get(FavoriteTag, tid)
     if not t or t.user_id != settings.DEFAULT_USER_ID:
         raise not_found("标签", tid)
+    if t.name == ARCHIVE_TAG_NAME:
+        raise bad_request("固定标签不能改名")
     dup = db.scalar(select(FavoriteTag).where(FavoriteTag.user_id == settings.DEFAULT_USER_ID, FavoriteTag.name == body.name, FavoriteTag.id != tid))
     if dup:
         raise conflict("标签已存在", {"name": body.name})
@@ -139,6 +159,8 @@ def delete_tag(tid: str, db: Session = Depends(get_db)):
     t = db.get(FavoriteTag, tid)
     if not t or t.user_id != settings.DEFAULT_USER_ID:
         raise not_found("标签", tid)
+    if t.name == ARCHIVE_TAG_NAME:
+        raise bad_request("固定标签不能删除")
     db.query(FavoriteTagLink).filter(FavoriteTagLink.tag_id == tid).delete()
     db.delete(t)
     db.commit()
@@ -149,6 +171,7 @@ def delete_tag(tid: str, db: Session = Depends(get_db)):
 def list_favorites(
     tag_id: str | None = None,
     kind: str | None = None,
+    archived: bool | None = None,
     limit: int = 20,
     offset: int = 0,
     db: Session = Depends(get_db),
@@ -156,6 +179,11 @@ def list_favorites(
     q = select(Favorite).where(Favorite.user_id == settings.DEFAULT_USER_ID)
     if kind:
         q = q.where(Favorite.kind == kind)
+    if archived is not None:
+        archived_ids = select(FavoriteTagLink.favorite_id).where(
+            FavoriteTagLink.tag_id == _ensure_archive_tag(db).id
+        )
+        q = q.where(Favorite.id.in_(archived_ids) if archived else Favorite.id.notin_(archived_ids))
     if tag_id:
         q = q.where(Favorite.id.in_(select(FavoriteTagLink.favorite_id).where(FavoriteTagLink.tag_id == tag_id)))
     total = db.scalar(select(func.count()).select_from(q.subquery())) or 0

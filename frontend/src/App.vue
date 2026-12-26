@@ -11,6 +11,7 @@ import { skinClass, skinVars, cycleSkin, activeSkin } from './styles/skins/state
 import { settingsApi, imagesApi, authApi } from './api/client'
 import { pushToast, notifyError } from './composables/toast'
 import { runRefresh } from './composables/refresh'
+import { handleAndroidBack } from './composables/androidBack'
 import Sheet from './components/Sheet.vue'
 import './styles/assistant.css'
 import './styles/extra.css'
@@ -210,6 +211,7 @@ function onScroll() {
 }
 
 onMounted(async () => {
+  window.__handleAndroidBack = () => handleAndroidBack(router)
   window.addEventListener('keydown', onKey)
   window.addEventListener('va-unauthorized', onUnauthorized)
   window.addEventListener('va-open-identity', onOpenIdentity)
@@ -232,6 +234,7 @@ onMounted(async () => {
   }
 })
 onBeforeUnmount(() => {
+  delete window.__handleAndroidBack
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('va-unauthorized', onUnauthorized)
   window.removeEventListener('va-open-identity', onOpenIdentity)

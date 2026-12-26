@@ -20,6 +20,9 @@ const saveState = ref('') // '' | 'dirty' | 'saving' | 'saved'
 const uploading = ref(false)
 const imageInput = ref(null)
 const ta = ref(null)
+const titleEditing = ref(false)
+const titleDraft = ref('')
+const titleInput = ref(null)
 let timer = null
 
 const statusText = computed(() => {
@@ -48,7 +51,28 @@ async function load() {
     loading.value = false
   }
 }
-watch(fid, () => { editOpen.value = false; saveState.value = ''; load() }, { immediate: true })
+watch(fid, () => { editOpen.value = false; titleEditing.value = false; saveState.value = ''; load() }, { immediate: true })
+
+function startTitleEdit() {
+  if (!item.value) return
+  titleDraft.value = item.value.title || ''
+  titleEditing.value = true
+  nextTick(() => titleInput.value?.focus())
+}
+
+function cancelTitleEdit() {
+  titleEditing.value = false
+}
+
+async function saveTitle() {
+  if (!titleEditing.value || !item.value) return
+  titleEditing.value = false
+  const next = titleDraft.value.trim() || null
+  if (next === (item.value.title || null)) return
+  try {
+    item.value = await favoritesApi.update(item.value.id, { title: next })
+  } catch (e) { notifyError(e) }
+}
 
 function autoSize() {
   if (!ta.value) return
@@ -169,9 +193,25 @@ onBeforeUnmount(() => clearTimeout(timer))
 
     <div v-if="loading" class="fd-empty"><p class="ax-sub">加载中…</p></div>
 
-    <!-- 编辑态：文字多行 + 多图 + 加图，停手即自动保存 -->
-    <div v-else-if="editOpen" class="fd-editor">
-      <textarea
+    <div v-else-if="item">
+      <!-- 标题：点一下就能改，失焦或回车自动保存 -->
+      <input
+        v-if="titleEditing"
+        ref="titleInput"
+        v-model="titleDraft"
+        class="fd-title fd-title-input"
+        placeholder="点这里输入标题…"
+        @blur="saveTitle"
+        @keyup.enter="saveTitle"
+        @keyup.esc="cancelTitleEdit"
+      />
+      <h1 v-else class="fd-title is-editable" title="点击修改标题" @click="startTitleEdit">
+        {{ item.title || '点这里加标题' }}
+      </h1>
+
+      <!-- 编辑态：文字多行 + 多图 + 加图，停手即自动保存 -->
+      <div v-if="editOpen" class="fd-editor">
+        <textarea
         ref="ta"
         v-model="draft.content"
         class="fd-ta"
@@ -179,23 +219,22 @@ onBeforeUnmount(() => clearTimeout(timer))
         :placeholder="item.kind === 'link' ? '网址（自动补全 https）' : '写点什么…'"
         @input="markDirty(); autoSize()"
       />
-      <div v-if="draft.images.length" class="fd-imgs">
-        <div v-for="(img, i) in draft.images" :key="i" class="fd-img-cell">
-          <img :src="img" alt="收藏图片" @click="openLightbox(draft.images, i)" />
-          <button type="button" class="fd-img-del" aria-label="移除这张图片" @click="removeImage(i)">
-            <Icon name="x" :size="14" />
-          </button>
+        <div v-if="draft.images.length" class="fd-imgs">
+          <div v-for="(img, i) in draft.images" :key="i" class="fd-img-cell">
+            <img :src="img" alt="收藏图片" @click="openLightbox(draft.images, i)" />
+            <button type="button" class="fd-img-del" aria-label="移除这张图片" @click="removeImage(i)">
+              <Icon name="x" :size="14" />
+            </button>
+          </div>
         </div>
+        <button type="button" class="fd-add-img" :disabled="uploading" @click="imageInput.click()">
+          <Icon name="image" :size="16" />{{ uploading ? '上传中…' : '+ 加图（可多选）' }}
+        </button>
       </div>
-      <button type="button" class="fd-add-img" :disabled="uploading" @click="imageInput.click()">
-        <Icon name="image" :size="16" />{{ uploading ? '上传中…' : '+ 加图（可多选）' }}
-      </button>
-    </div>
 
-    <!-- 阅读态：整屏全文，无卡片框 -->
-    <div v-else-if="item" class="fd-reader">
-      <h1 v-if="item.title" class="fd-title">{{ item.title }}</h1>
-      <a
+      <!-- 阅读态：整屏全文，无卡片框 -->
+      <div v-else class="fd-reader">
+        <a
         v-if="item.kind === 'link' && showText"
         :href="item.content"
         target="_blank"
@@ -215,12 +254,13 @@ onBeforeUnmount(() => clearTimeout(timer))
         />
       </div>
 
-      <div v-if="item.tags?.length" class="fd-tags">
-        <span v-for="t in item.tags" :key="t.id" class="chip on">{{ t.name }}</span>
-      </div>
+        <div v-if="item.tags?.length" class="fd-tags">
+          <span v-for="t in item.tags" :key="t.id" class="chip on">{{ t.name }}</span>
+        </div>
 
-      <div class="fd-foot">
-        <button type="button" class="fd-text-btn is-danger" @click="remove">删除这条收藏</button>
+        <div class="fd-foot">
+          <button type="button" class="fd-text-btn is-danger" @click="remove">删除这条收藏</button>
+        </div>
       </div>
     </div>
   </div>
@@ -281,6 +321,17 @@ onBeforeUnmount(() => clearTimeout(timer))
   color: var(--ax-fg);
   overflow-wrap: anywhere;
 }
+.fd-title.is-editable { cursor: text; }
+.fd-title-input {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font-weight: inherit;
+}
+.fd-title-input::placeholder { color: var(--ax-faint); }
 .fd-text {
   margin: 0 0 1.2em;
   font-family: var(--ax-font-read);

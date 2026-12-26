@@ -4,7 +4,7 @@ const favCache = { byFilter: {}, tags: null, files: null }
 </script>
 
 <script setup>
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -26,9 +26,12 @@ function setTab(t) {
   router.replace({ path: '/favorites', query: t === 'files' ? { tab: 'files' } : {} })
 }
 
+const ARCHIVE_NAME = '归档'
+const showArchive = ref(false)
 const filterTag = ref('')
 const filterKind = ref('')
-function cacheKey() { return `${filterTag.value}|${filterKind.value}` }
+function cacheKey() { return `${showArchive.value}|${filterTag.value}|${filterKind.value}` }
+const visibleTags = computed(() => tags.value.filter((t) => t.name !== ARCHIVE_NAME))
 const initialCache = favCache.byFilter[cacheKey()]
 const list = ref(initialCache || [])
 const tags = ref(favCache.tags || [])
@@ -64,7 +67,7 @@ async function load({ silent = false } = {}) {
   const key = cacheKey()
   try {
     const [f, t] = await Promise.all([
-      favoritesApi.list({ tag_id: filterTag.value, kind: filterKind.value, limit: 100 }),
+      favoritesApi.list({ tag_id: filterTag.value, kind: filterKind.value, archived: showArchive.value, limit: 100 }),
       favoritesApi.tags(),
     ])
     favCache.byFilter[key] = f.items
@@ -73,6 +76,12 @@ async function load({ silent = false } = {}) {
     if (key === cacheKey()) list.value = f.items
     tags.value = t
   } catch (e) { if (!silent) notifyError(e) }
+}
+
+function toggleArchive() {
+  showArchive.value = !showArchive.value
+  filterTag.value = ''
+  load()
 }
 
 function openNew() {
@@ -232,6 +241,9 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         </template>
         <template v-else>
           <div class="ax-head-sub">
+            <button type="button" class="ax-btn" :class="{ 'is-on': showArchive }" @click="toggleArchive">
+              <Icon name="eye" :size="16" />{{ showArchive ? '返回收藏' : '展示归档' }}
+            </button>
             <button type="button" class="ax-btn" @click="tagOpen = true"><Icon name="rows" :size="16" />管理标签</button>
           </div>
           <button type="button" class="ax-btn is-primary" @click="openNew"><Icon name="plus" />加收藏</button>
@@ -253,7 +265,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
     <template v-if="tab === 'favorites'">
       <div class="toolbar">
         <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
-        <button v-for="t in tags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
+        <button v-for="t in visibleTags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
         <span class="grow" />
         <Picker v-model="filterKind" size="sm" :options="kindOptions" aria-label="按类型筛选" @change="load" />
       </div>
@@ -286,8 +298,13 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
           </div>
         </article>
       </div>
-      <EmptyState v-else icon="bookmark" title="还没有收藏" hint="把有用的图片、链接、文字收进来，打上标签">
-        <button type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
+      <EmptyState
+        v-else icon="bookmark"
+        :title="showArchive ? '归档里还是空的' : '还没有收藏'"
+        :hint="showArchive ? '给收藏打上「归档」标签后，就会收纳到这里' : '把有用的图片、链接、文字收进来，打上标签'"
+      >
+        <button v-if="!showArchive" type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
+        <button v-else type="button" class="ax-btn" @click="toggleArchive">返回收藏</button>
       </EmptyState>
     </template>
 
@@ -366,16 +383,21 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         </div>
       </div>
       <div class="chips">
-        <span v-for="t in tags" :key="t.id" class="chip">{{ t.name }}
-          <button type="button" class="ax-chip-x" aria-label="删除标签" @click="removeTag(t)"><Icon name="x" :size="12" /></button>
+        <span v-for="t in tags" :key="t.id" class="chip" :class="{ 'is-fixed': t.name === ARCHIVE_NAME }">
+          {{ t.name }}
+          <Icon v-if="t.name === ARCHIVE_NAME" name="lock" :size="11" title="固定标签，不可删除" />
+          <button v-else type="button" class="ax-chip-x" aria-label="删除标签" @click="removeTag(t)"><Icon name="x" :size="12" /></button>
         </span>
       </div>
+      <p class="ax-sub" style="margin-top:10px">「归档」是固定标签：在编辑收藏时勾选它，普通列表就不显示，点「展示归档」可查看。</p>
     </Sheet>
   </div>
 </template>
 
 <style scoped>
 .fv-tabs { margin-bottom: 14px; }
+.ax-head-sub .ax-btn.is-on { border-color: var(--ax-accent); color: var(--ax-accent); }
+.chip.is-fixed { display: inline-flex; align-items: center; gap: 4px; }
 .fv-card { align-content: start; cursor: pointer; }
 .fv-card-title { margin: 0 0 6px; }
 .fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
