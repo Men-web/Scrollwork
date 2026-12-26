@@ -156,7 +156,7 @@ html[data-ax-motion='off'] *::after {
   pointer-events: none;
 }
 .ax-toast {
-  pointer-events: auto;
+  pointer-events: none;
   position: relative;
   display: flex;
   align-items: center;

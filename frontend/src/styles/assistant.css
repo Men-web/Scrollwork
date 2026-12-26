@@ -1795,10 +1795,11 @@
 .ax-sheet,
 .ax-palette,
 .ax-lightbox,
-.ax-toast,
 .ax-confirm {
   pointer-events: auto;
 }
+/* 提示条不该挡住底下的按钮 */
+.ax-toast { pointer-events: none; }
 
 .ax-backdrop {
   position: absolute;

@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import Icon from '../components/Icon.vue'
+import Sheet from '../components/Sheet.vue'
 import { favoritesApi, imagesApi } from '../api/client'
 import { formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
@@ -23,6 +24,13 @@ const ta = ref(null)
 const titleEditing = ref(false)
 const titleDraft = ref('')
 const titleInput = ref(null)
+const tagOpen = ref(false)
+const allTags = ref([])
+const newTag = ref('')
+const renamingTag = ref(null)
+const renameDraft = ref('')
+const tagBusy = ref(false)
+let tagChain = Promise.resolve()
 let timer = null
 
 const statusText = computed(() => {
@@ -40,8 +48,8 @@ const showText = computed(() => {
   return !!(f.content || '').trim()
 })
 
-async function load() {
-  loading.value = true
+async function load({ silent = false } = {}) {
+  if (!silent) loading.value = true
   try {
     item.value = await favoritesApi.get(fid.value)
   } catch (e) {
@@ -71,6 +79,86 @@ async function saveTitle() {
   if (next === (item.value.title || null)) return
   try {
     item.value = await favoritesApi.update(item.value.id, { title: next })
+  } catch (e) { notifyError(e) }
+}
+
+// ---- 标签增删改查（当前详情页内完成，不改其它页面） ----
+const ARCHIVE_NAME = '归档'
+const hasTag = (tid) => !!item.value?.tag_ids?.includes(tid)
+
+async function loadTags() {
+  try { allTags.value = await favoritesApi.tags() }
+  catch (e) { notifyError(e) }
+}
+
+function openTags() {
+  newTag.value = ''
+  renamingTag.value = null
+  loadTags()
+  tagOpen.value = true
+}
+
+// 串行化标签写入，避免连续点选时旧响应覆盖新结果
+function queueTagUpdate(fn) {
+  tagChain = tagChain.then(async () => {
+    if (!item.value) return
+    try {
+      item.value = await favoritesApi.update(item.value.id, { tag_ids: fn([...(item.value.tag_ids || [])]) })
+    } catch (e) { notifyError(e) }
+  })
+  return tagChain
+}
+
+function toggleTag(tid) {
+  queueTagUpdate((ids) => {
+    const i = ids.indexOf(tid)
+    if (i >= 0) ids.splice(i, 1)
+    else ids.push(tid)
+    return ids
+  })
+}
+
+async function addTag() {
+  const name = newTag.value.trim()
+  if (!name || tagBusy.value) return
+  tagBusy.value = true
+  let created = null
+  try {
+    created = await favoritesApi.addTag(name)
+    newTag.value = ''
+    await loadTags()
+  } catch (e) { notifyError(e) }
+  finally { tagBusy.value = false }
+  if (created) await queueTagUpdate((ids) => (ids.includes(created.id) ? ids : [...ids, created.id]))
+}
+
+function startRenameTag(t) {
+  renamingTag.value = t.id
+  renameDraft.value = t.name
+}
+
+async function saveRenameTag() {
+  const name = renameDraft.value.trim()
+  if (!name) return
+  const tid = renamingTag.value
+  renamingTag.value = null
+  try {
+    await favoritesApi.renameTag(tid, name)
+    await Promise.all([loadTags(), load({ silent: true })])
+    pushToast('标签已改名', 'success')
+  } catch (e) { notifyError(e) }
+}
+
+async function deleteTag(t) {
+  const ok = await confirmDialog({
+    title: '删除标签',
+    message: `标签「${t.name}」会从所有收藏上摘掉，收藏本身不会被删除。`,
+  })
+  if (!ok) return
+  try {
+    await favoritesApi.removeTag(t.id)
+    await Promise.all([loadTags(), load({ silent: true })])
+    pushToast('标签已删除', 'success')
   } catch (e) { notifyError(e) }
 }
 
@@ -254,8 +342,16 @@ onBeforeUnmount(() => clearTimeout(timer))
         />
       </div>
 
-        <div v-if="item.tags?.length" class="fd-tags">
-          <span v-for="t in item.tags" :key="t.id" class="chip on">{{ t.name }}</span>
+        <div class="fd-tags">
+          <span v-for="t in item.tags" :key="t.id" class="chip on">
+            {{ t.name }}
+            <button type="button" class="ax-chip-x" aria-label="从这条收藏移除标签" @click="toggleTag(t.id)">
+              <Icon name="x" :size="12" />
+            </button>
+          </span>
+          <button type="button" class="chip fd-tag-add" @click="openTags">
+            <Icon name="plus" :size="12" />标签
+          </button>
         </div>
 
         <div class="fd-foot">
@@ -263,6 +359,39 @@ onBeforeUnmount(() => clearTimeout(timer))
         </div>
       </div>
     </div>
+
+    <Sheet :open="tagOpen" title="管理标签" side="right" @close="tagOpen = false">
+      <div class="field">
+        <label>新建标签（建好会自动加到这条收藏）</label>
+        <div class="toolbar">
+          <input v-model="newTag" placeholder="标签名" @keyup.enter="addTag" />
+          <button type="button" class="ax-btn is-primary" :disabled="tagBusy" @click="addTag">添加</button>
+        </div>
+      </div>
+      <div class="fd-tag-list">
+        <div v-for="t in allTags" :key="t.id" class="fd-tag-row">
+          <template v-if="renamingTag === t.id">
+            <input v-model="renameDraft" @keyup.enter="saveRenameTag" />
+            <button type="button" class="ax-btn is-primary is-sm" @click="saveRenameTag">保存</button>
+            <button type="button" class="ax-btn is-sm" @click="renamingTag = null">取消</button>
+          </template>
+          <template v-else>
+            <button type="button" class="chip" :class="{ on: hasTag(t.id) }" @click="toggleTag(t.id)">{{ t.name }}</button>
+            <span class="grow" />
+            <template v-if="t.name !== ARCHIVE_NAME">
+              <button type="button" class="ax-icon-btn" aria-label="重命名标签" @click="startRenameTag(t)">
+                <Icon name="edit" :size="15" />
+              </button>
+              <button type="button" class="ax-icon-btn" aria-label="删除标签" @click="deleteTag(t)">
+                <Icon name="trash" :size="15" />
+              </button>
+            </template>
+            <span v-else class="ax-meta">固定</span>
+          </template>
+        </div>
+      </div>
+      <p class="ax-sub" style="margin-top:10px">点标签可勾选/取消；「归档」是固定标签，不能改名或删除。</p>
+    </Sheet>
   </div>
 </template>
 
@@ -419,7 +548,13 @@ onBeforeUnmount(() => clearTimeout(timer))
   line-height: 1.95;
   letter-spacing: .02em;
 }
-.fd-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.fd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
+.fd-tags .chip { display: inline-flex; align-items: center; gap: 4px; }
+.fd-tag-add { border-style: dashed; }
+.fd-tag-list { display: grid; gap: 8px; }
+.fd-tag-row { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+.fd-tag-row input { flex: 1; min-width: 0; }
+.fd-tag-row .grow { flex: 1; }
 .fd-foot {
   display: flex;
   justify-content: flex-end;
