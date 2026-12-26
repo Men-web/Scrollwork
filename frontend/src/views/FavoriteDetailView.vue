@@ -27,8 +27,6 @@ const titleInput = ref(null)
 const tagOpen = ref(false)
 const allTags = ref([])
 const newTag = ref('')
-const renamingTag = ref(null)
-const renameDraft = ref('')
 const tagBusy = ref(false)
 let tagChain = Promise.resolve()
 let timer = null
@@ -82,7 +80,7 @@ async function saveTitle() {
   } catch (e) { notifyError(e) }
 }
 
-// ---- 标签增删改查（当前详情页内完成，不改其它页面） ----
+// ---- 标签新增/删除与勾选（当前详情页内完成，不改其它页面） ----
 const ARCHIVE_NAME = '归档'
 const hasTag = (tid) => !!item.value?.tag_ids?.includes(tid)
 
@@ -93,7 +91,6 @@ async function loadTags() {
 
 function openTags() {
   newTag.value = ''
-  renamingTag.value = null
   loadTags()
   tagOpen.value = true
 }
@@ -130,23 +127,6 @@ async function addTag() {
   } catch (e) { notifyError(e) }
   finally { tagBusy.value = false }
   if (created) await queueTagUpdate((ids) => (ids.includes(created.id) ? ids : [...ids, created.id]))
-}
-
-function startRenameTag(t) {
-  renamingTag.value = t.id
-  renameDraft.value = t.name
-}
-
-async function saveRenameTag() {
-  const name = renameDraft.value.trim()
-  if (!name) return
-  const tid = renamingTag.value
-  renamingTag.value = null
-  try {
-    await favoritesApi.renameTag(tid, name)
-    await Promise.all([loadTags(), load({ silent: true })])
-    pushToast('标签已改名', 'success')
-  } catch (e) { notifyError(e) }
 }
 
 async function deleteTag(t) {
@@ -368,29 +348,16 @@ onBeforeUnmount(() => clearTimeout(timer))
           <button type="button" class="ax-btn is-primary" :disabled="tagBusy" @click="addTag">添加</button>
         </div>
       </div>
-      <div class="fd-tag-list">
-        <div v-for="t in allTags" :key="t.id" class="fd-tag-row">
-          <template v-if="renamingTag === t.id">
-            <input v-model="renameDraft" @keyup.enter="saveRenameTag" />
-            <button type="button" class="ax-btn is-primary is-sm" @click="saveRenameTag">保存</button>
-            <button type="button" class="ax-btn is-sm" @click="renamingTag = null">取消</button>
-          </template>
-          <template v-else>
-            <button type="button" class="chip" :class="{ on: hasTag(t.id) }" @click="toggleTag(t.id)">{{ t.name }}</button>
-            <span class="grow" />
-            <template v-if="t.name !== ARCHIVE_NAME">
-              <button type="button" class="ax-icon-btn" aria-label="重命名标签" @click="startRenameTag(t)">
-                <Icon name="edit" :size="15" />
-              </button>
-              <button type="button" class="ax-icon-btn" aria-label="删除标签" @click="deleteTag(t)">
-                <Icon name="trash" :size="15" />
-              </button>
-            </template>
-            <span v-else class="ax-meta">固定</span>
-          </template>
-        </div>
+      <div class="chips">
+        <span v-for="t in allTags" :key="t.id" class="chip" :class="{ on: hasTag(t.id) }">
+          <button type="button" class="fd-chip-name" @click="toggleTag(t.id)">{{ t.name }}</button>
+          <Icon v-if="t.name === ARCHIVE_NAME" name="lock" :size="11" title="固定标签，不可删除" />
+          <button v-else type="button" class="ax-chip-x" aria-label="删除标签" @click="deleteTag(t)">
+            <Icon name="x" :size="12" />
+          </button>
+        </span>
       </div>
-      <p class="ax-sub" style="margin-top:10px">点标签可勾选/取消；「归档」是固定标签，不能改名或删除。</p>
+      <p class="ax-sub" style="margin-top:10px">点标签可勾选/取消，点 × 删除；「归档」是固定标签，不能删除。</p>
     </Sheet>
   </div>
 </template>
@@ -551,10 +518,14 @@ onBeforeUnmount(() => clearTimeout(timer))
 .fd-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; }
 .fd-tags .chip { display: inline-flex; align-items: center; gap: 4px; }
 .fd-tag-add { border-style: dashed; }
-.fd-tag-list { display: grid; gap: 8px; }
-.fd-tag-row { display: flex; align-items: center; gap: 6px; min-height: 36px; }
-.fd-tag-row input { flex: 1; min-width: 0; }
-.fd-tag-row .grow { flex: 1; }
+.fd-chip-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
 .fd-foot {
   display: flex;
   justify-content: flex-end;
