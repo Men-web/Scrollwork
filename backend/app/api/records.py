@@ -47,19 +47,24 @@ def list_records(
     day: str | None = None,
     day_from: str | None = None,
     day_to: str | None = None,
+    q: str | None = None,
     limit: int = 20,
     offset: int = 0,
     db: Session = Depends(get_db),
 ):
-    q = select(Record).where(Record.user_id == settings.DEFAULT_USER_ID)
+    kw = (q or '').strip()
+    stmt = select(Record).where(Record.user_id == settings.DEFAULT_USER_ID)
     if day:
-        q = q.where(Record.day == day)
+        stmt = stmt.where(Record.day == day)
     if day_from:
-        q = q.where(Record.day >= day_from)
+        stmt = stmt.where(Record.day >= day_from)
     if day_to:
-        q = q.where(Record.day <= day_to)
-    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
-    rows = db.scalars(q.order_by(Record.day.desc(), Record.created_at.desc()).limit(limit).offset(offset)).all()
+        stmt = stmt.where(Record.day <= day_to)
+    if kw:
+        escaped = kw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        stmt = stmt.where(Record.content.ilike(f'%{escaped}%', escape='\\'))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = db.scalars(stmt.order_by(Record.day.desc(), Record.created_at.desc()).limit(limit).offset(offset)).all()
     return Paginated(items=[_out(r) for r in rows], total=total, limit=limit, offset=offset)
 
 

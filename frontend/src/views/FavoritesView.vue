@@ -4,7 +4,7 @@ const favCache = { byFilter: {}, tags: null, files: null }
 </script>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
@@ -23,6 +23,7 @@ const tab = ref(route.query.tab === 'files' ? 'files' : 'favorites')
 watch(() => route.query.tab, (v) => { tab.value = v === 'files' ? 'files' : 'favorites' })
 function setTab(t) {
   tab.value = t
+  if (t === 'files') closeSearch()
   router.replace({ path: '/favorites', query: t === 'files' ? { tab: 'files' } : {} })
 }
 
@@ -30,6 +31,11 @@ const ARCHIVE_NAME = '归档'
 const showArchive = ref(false)
 const filterTag = ref('')
 const filterKind = ref('')
+// 搜索（收藏 tab，按标题/文字/链接匹配，跟随当前归档视图）
+const searchOpen = ref(false)
+const searchQ = ref('')
+const searchInput = ref(null)
+let searchTimer = null
 function cacheKey() { return `${showArchive.value}|${filterTag.value}|${filterKind.value}` }
 const visibleTags = computed(() => tags.value.filter((t) => t.name !== ARCHIVE_NAME))
 const initialCache = favCache.byFilter[cacheKey()]
@@ -66,16 +72,34 @@ const imagesOfFav = (f) => (f.images?.length ? f.images : (f.kind === 'image' &&
 async function load({ silent = false } = {}) {
   const key = cacheKey()
   try {
+    const kw = searchQ.value.trim()
     const [f, t] = await Promise.all([
-      favoritesApi.list({ tag_id: filterTag.value, kind: filterKind.value, archived: showArchive.value, limit: 100 }),
+      favoritesApi.list({ tag_id: filterTag.value, kind: filterKind.value, archived: showArchive.value, q: kw || undefined, limit: 100 }),
       favoritesApi.tags(),
     ])
-    favCache.byFilter[key] = f.items
+    if (!kw) favCache.byFilter[key] = f.items
     favCache.tags = t
     // 防止请求期间用户切换了筛选，把别的筛选结果盖到当前列表上
     if (key === cacheKey()) list.value = f.items
     tags.value = t
   } catch (e) { if (!silent) notifyError(e) }
+}
+
+function openSearch() {
+  searchOpen.value = true
+  nextTick(() => searchInput.value?.focus())
+}
+
+function closeSearch() {
+  clearTimeout(searchTimer)
+  searchOpen.value = false
+  searchQ.value = ''
+  load()
+}
+
+function onSearchInput() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => load(), 300)
 }
 
 function toggleArchive() {
@@ -223,6 +247,7 @@ onMounted(() => {
   load({ silent: hit })
   loadFiles({ silent: hit })
 })
+onBeforeUnmount(() => clearTimeout(searchTimer))
 useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true })]))
 </script>
 
@@ -241,6 +266,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         </template>
         <template v-else>
           <div class="ax-head-sub">
+            <button type="button" class="ax-btn" :class="{ 'is-on': searchOpen }" aria-label="搜索收藏" @click="openSearch"><Icon name="search" :size="16" /></button>
             <button type="button" class="ax-btn" :class="{ 'is-on': showArchive }" @click="toggleArchive">
               <Icon name="eye" :size="16" />{{ showArchive ? '返回收藏' : '展示归档' }}
             </button>
@@ -263,6 +289,18 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
     </div>
 
     <template v-if="tab === 'favorites'">
+      <div v-if="searchOpen" class="toolbar fv-search">
+        <input
+          ref="searchInput"
+          v-model="searchQ"
+          :placeholder="showArchive ? '搜索归档收藏…' : '搜索标题、文字或链接…'"
+          style="flex:1;min-width:0"
+          @input="onSearchInput"
+          @keyup.esc="closeSearch"
+        />
+        <button v-if="searchQ" type="button" class="ax-icon-btn" aria-label="清空搜索" @click="searchQ='';load()"><Icon name="x" :size="15" /></button>
+        <button type="button" class="ax-btn is-sm" @click="closeSearch">取消</button>
+      </div>
       <div class="toolbar">
         <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
         <button v-for="t in visibleTags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
@@ -300,10 +338,11 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
       </div>
       <EmptyState
         v-else icon="bookmark"
-        :title="showArchive ? '归档里还是空的' : '还没有收藏'"
-        :hint="showArchive ? '给收藏打上「归档」标签后，就会收纳到这里' : '把有用的图片、链接、文字收进来，打上标签'"
+        :title="searchQ.trim() ? '没有找到匹配的收藏' : (showArchive ? '归档里还是空的' : '还没有收藏')"
+        :hint="searchQ.trim() ? '换个关键词，或取消搜索' : (showArchive ? '给收藏打上「归档」标签后，就会收纳到这里' : '把有用的图片、链接、文字收进来，打上标签')"
       >
-        <button v-if="!showArchive" type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
+        <button v-if="searchQ.trim()" type="button" class="ax-btn" @click="closeSearch">取消搜索</button>
+        <button v-else-if="!showArchive" type="button" class="ax-btn is-primary" @click="openNew">加第一条</button>
         <button v-else type="button" class="ax-btn" @click="toggleArchive">返回收藏</button>
       </EmptyState>
     </template>

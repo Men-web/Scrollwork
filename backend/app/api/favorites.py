@@ -3,7 +3,7 @@ import json
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -172,22 +172,32 @@ def list_favorites(
     tag_id: str | None = None,
     kind: str | None = None,
     archived: bool | None = None,
+    q: str | None = None,
     limit: int = 20,
     offset: int = 0,
     db: Session = Depends(get_db),
 ):
-    q = select(Favorite).where(Favorite.user_id == settings.DEFAULT_USER_ID)
+    kw = (q or '').strip()
+    stmt = select(Favorite).where(Favorite.user_id == settings.DEFAULT_USER_ID)
     if kind:
-        q = q.where(Favorite.kind == kind)
+        stmt = stmt.where(Favorite.kind == kind)
     if archived is not None:
         archived_ids = select(FavoriteTagLink.favorite_id).where(
             FavoriteTagLink.tag_id == _ensure_archive_tag(db).id
         )
-        q = q.where(Favorite.id.in_(archived_ids) if archived else Favorite.id.notin_(archived_ids))
+        stmt = stmt.where(Favorite.id.in_(archived_ids) if archived else Favorite.id.notin_(archived_ids))
     if tag_id:
-        q = q.where(Favorite.id.in_(select(FavoriteTagLink.favorite_id).where(FavoriteTagLink.tag_id == tag_id)))
-    total = db.scalar(select(func.count()).select_from(q.subquery())) or 0
-    rows = db.scalars(q.order_by(Favorite.created_at.desc()).limit(limit).offset(offset)).all()
+        stmt = stmt.where(Favorite.id.in_(select(FavoriteTagLink.favorite_id).where(FavoriteTagLink.tag_id == tag_id)))
+    if kw:
+        escaped = kw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+        pattern = f'%{escaped}%'
+        # 图片收藏的 content 是图片地址，不当文字搜索；仍可按标题命中
+        stmt = stmt.where(or_(
+            Favorite.title.ilike(pattern, escape='\\'),
+            and_(Favorite.kind != 'image', Favorite.content.ilike(pattern, escape='\\')),
+        ))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    rows = db.scalars(stmt.order_by(Favorite.created_at.desc()).limit(limit).offset(offset)).all()
     return Paginated(items=[_out(db, f) for f in rows], total=total, limit=limit, offset=offset)
 
 

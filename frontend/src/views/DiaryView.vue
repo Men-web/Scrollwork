@@ -39,6 +39,12 @@ const editOpen = ref(false)
 const editId = ref('')
 const saving = ref(false)
 
+// 搜索（列表页，按正文匹配）
+const searchOpen = ref(false)
+const searchQ = ref('')
+const searchInput = ref(null)
+let searchTimer = null
+
 // 日历筛选
 const calendarOpen = ref(false)
 const selectedDay = ref('')
@@ -115,13 +121,30 @@ async function load(reset = true) {
   else loadingMore.value = true
   try {
     const offset = reset ? 0 : list.value.length
-    const res = await recordsApi.list({ limit: PAGE, offset, day: selectedDay.value || undefined })
+    const res = await recordsApi.list({ limit: PAGE, offset, day: selectedDay.value || undefined, q: searchQ.value.trim() || undefined })
     list.value = reset ? res.items : list.value.concat(res.items)
     total.value = res.total
   } catch (e) { notifyError(e) } finally {
     loading.value = false
     loadingMore.value = false
   }
+}
+
+function openSearch() {
+  searchOpen.value = true
+  nextTick(() => searchInput.value?.focus())
+}
+
+function closeSearch() {
+  clearTimeout(searchTimer)
+  searchOpen.value = false
+  searchQ.value = ''
+  load()
+}
+
+function onSearchInput() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => load(), 300)
 }
 
 function openNew(day) {
@@ -583,6 +606,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   clearAutoTimer()
+  clearTimeout(searchTimer)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
@@ -708,10 +732,24 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
       </div>
       <div class="ax-head-actions">
         <div class="ax-head-sub">
+          <button type="button" class="ax-btn" :class="{ 'is-on': searchOpen }" aria-label="搜索日记" @click="openSearch"><Icon name="search" :size="16" /></button>
           <button type="button" class="ax-btn" @click="openCalendar"><Icon name="today" :size="16" />日历</button>
         </div>
         <button type="button" class="ax-btn is-primary" @click="openNew()"><Icon name="plus" />写日记</button>
       </div>
+    </div>
+
+    <div v-if="searchOpen" class="toolbar dx-search">
+      <input
+        ref="searchInput"
+        v-model="searchQ"
+        placeholder="搜索日记正文…"
+        style="flex:1;min-width:0"
+        @input="onSearchInput"
+        @keyup.esc="closeSearch"
+      />
+      <button v-if="searchQ" type="button" class="ax-icon-btn" aria-label="清空搜索" @click="searchQ='';load()"><Icon name="x" :size="15" /></button>
+      <button type="button" class="ax-btn is-sm" @click="closeSearch">取消</button>
     </div>
 
     <div v-if="selectedDay" class="toolbar">
@@ -757,8 +795,9 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
         </button>
       </div>
     </div>
-    <EmptyState v-else-if="!loading" icon="diary" title="还没有日记" hint="记下今天，或补写任意过去的日子">
-      <button type="button" class="ax-btn is-primary" @click="openNew()">写第一篇</button>
+    <EmptyState v-else-if="!loading" icon="diary" :title="searchQ.trim() ? '没有找到匹配的日记' : '还没有日记'" :hint="searchQ.trim() ? '换个关键词，或取消搜索' : '记下今天，或补写任意过去的日子'">
+      <button v-if="searchQ.trim()" type="button" class="ax-btn" @click="closeSearch">取消搜索</button>
+      <button v-else type="button" class="ax-btn is-primary" @click="openNew()">写第一篇</button>
     </EmptyState>
 
     <Sheet :open="calendarOpen" title="按日期查看日记" side="center" @close="calendarOpen = false">
@@ -982,6 +1021,7 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
 
 <style>
 /* 详情整屏阅读时隐藏右下角悬浮换肤按钮，避免遮挡正文 */
+.ax-head-sub .ax-btn.is-on { border-color: var(--ax-accent); color: var(--ax-accent); }
 .ax-root:has(.dd-shell) .ax-fab { display: none; }
 /* 编辑时关闭滚动锚定，避免输入框长高时浏览器把视口拽回中段 */
 .ax-root:has(.dd-editor) .ax-main { overflow-anchor: none; }
