@@ -22,6 +22,8 @@ const STATS = ref([
   { label: '文件', value: '—', unit: '个', icon: 'folder', to: '/favorites?tab=files' },
 ])
 
+const diaryChars = ref(null)
+
 const QUICK = [
   { label: '写日记', icon: 'plus', to: '/diary' },
   { label: '记一笔', icon: 'wallet', to: '/ledger' },
@@ -40,6 +42,9 @@ onMounted(async () => {
   res.forEach((r, i) => {
     if (r.status === 'fulfilled' && typeof r.value.total === 'number') STATS.value[i].value = r.value.total
   })
+  recordsApi.stats().then((r) => {
+    if (typeof r.total_chars === 'number') diaryChars.value = r.total_chars
+  }).catch(() => {})
 })
 </script>
 
@@ -82,6 +87,7 @@ onMounted(async () => {
         <b class="ov-stat-num">{{ s.value }}<small>{{ s.unit }}</small></b>
       </button>
     </section>
+    <p v-if="diaryChars !== null" class="ov-wordcount">所有日记累计 <b>{{ diaryChars.toLocaleString('zh-CN') }}</b> 字</p>
 
     <!-- 皮肤速览：点一下就换风格 -->
     <section class="panel ov-panel">
@@ -159,6 +165,8 @@ onMounted(async () => {
 }
 .ov-stat-num { font-family: var(--ax-font-mono); font-size: 26px; line-height: 1.1; }
 .ov-stat-num small { margin-left: 3px; font-family: var(--ax-font-body); font-size: 12px; color: var(--ax-faint); font-weight: 500; }
+.ov-wordcount { margin: calc(var(--gap) * -0.5) 0 0; font-size: 12.5px; color: var(--ax-muted); }
+.ov-wordcount b { font-family: var(--ax-font-mono); color: var(--ax-fg); }
 
 .ov-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--gap); }
 .ov-panel { align-content: start; }

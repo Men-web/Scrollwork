@@ -668,3 +668,12 @@ html[data-ax-motion='off'] *::after {
 .ledger-card-amount { margin-left: auto; font-size: 17px; font-family: var(--ax-font-mono); }
 .ledger-card-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--ax-fg); overflow-wrap: anywhere; }
 .ledger-card-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 搜索命中词高亮 */
+.ax-page mark {
+  background: var(--ax-accent-soft);
+  color: var(--ax-accent);
+  padding: 0 2px;
+  border-radius: 3px;
+  font-weight: 600;
+}

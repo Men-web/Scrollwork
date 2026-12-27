@@ -16,6 +16,7 @@ import { pushToast, notifyError } from '../composables/toast'
 import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
 import { useRefresh } from '../composables/refresh'
+import { highlightParts } from '../composables/fuzzy'
 
 const route = useRoute()
 const router = useRouter()
@@ -293,7 +294,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         <input
           ref="searchInput"
           v-model="searchQ"
-          :placeholder="showArchive ? '搜索归档收藏…' : '搜索标题、文字或链接…'"
+          :placeholder="showArchive ? '搜索归档（空格分隔多词，模糊匹配）' : '搜索标题、文字或链接（模糊匹配）'"
           style="flex:1;min-width:0"
           @input="onSearchInput"
           @keyup.esc="closeSearch"
@@ -319,17 +320,17 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
             </div>
           </div>
 
-          <h3 v-if="f.title" class="card-title fv-card-title">{{ f.title }}</h3>
+          <h3 v-if="f.title" class="card-title fv-card-title"><template v-for="(p, i) in highlightParts(f.title, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></h3>
           <div v-if="imagesOfFav(f).length" class="img-grid">
             <div v-for="(img, i) in imagesOfFav(f)" :key="i" class="img-cell">
               <img :src="img" alt="收藏图片" @click.stop="openLightbox(imagesOfFav(f), i, f.title || '')" />
             </div>
           </div>
           <a v-if="f.kind === 'link' && f.content" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
-            {{ f.content }}
+            <template v-for="(p, i) in highlightParts(f.content, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
             <Icon name="link" :size="14" />
           </a>
-          <p v-else-if="f.kind !== 'image' && f.content" class="ax-sub fv-text">{{ f.content }}</p>
+          <p v-else-if="f.kind !== 'image' && f.content" class="ax-sub fv-text"><template v-for="(p, i) in highlightParts(f.content, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></p>
 
           <div v-if="f.tag_ids?.length" class="chips">
             <span v-for="tid in f.tag_ids" :key="tid" class="chip on">{{ tagName(tid) }}</span>

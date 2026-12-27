@@ -90,6 +90,7 @@ export const importApi = {
 
 export const recordsApi = {
   list: (query) => api.get('/api/records', query),
+  stats: () => api.get('/api/records/stats'),
   get: (id) => api.get(`/api/records/${id}`),
   create: (body) => api.post('/api/records', body),
   update: (id, body) => api.patch(`/api/records/${id}`, body),

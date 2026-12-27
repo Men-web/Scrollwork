@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import not_found
+from app.core.fuzzy import char_count, fuzzy_match
 from app.db import get_db
 from app.models import Record
 from app.schemas.common import Paginated
@@ -60,12 +61,22 @@ def list_records(
         stmt = stmt.where(Record.day >= day_from)
     if day_to:
         stmt = stmt.where(Record.day <= day_to)
+    order = stmt.order_by(Record.day.desc(), Record.created_at.desc())
     if kw:
-        escaped = kw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        stmt = stmt.where(Record.content.ilike(f'%{escaped}%', escape='\\'))
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.scalars(stmt.order_by(Record.day.desc(), Record.created_at.desc()).limit(limit).offset(offset)).all()
+        rows = [r for r in db.scalars(order).all() if fuzzy_match(r.content, kw)]
+        total = len(rows)
+        rows = rows[offset:offset + limit]
+    else:
+        total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        rows = db.scalars(order.limit(limit).offset(offset)).all()
     return Paginated(items=[_out(r) for r in rows], total=total, limit=limit, offset=offset)
+
+
+@router.get("/stats")
+def records_stats(db: Session = Depends(get_db)):
+    """日记总篇数与总字数（去掉图片语法与空白，与前端口径一致）。"""
+    contents = db.scalars(select(Record.content).where(Record.user_id == settings.DEFAULT_USER_ID)).all()
+    return {"total": len(contents), "total_chars": sum(char_count(c) for c in contents)}
 
 
 @router.post("", response_model=RecordOut, status_code=201)

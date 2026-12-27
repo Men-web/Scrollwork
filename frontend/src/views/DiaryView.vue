@@ -11,6 +11,7 @@ import { pushToast, notifyError } from '../composables/toast'
 import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
 import { useRefresh } from '../composables/refresh'
+import { charCount, highlightParts, snippet } from '../composables/fuzzy'
 
 const route = useRoute()
 const router = useRouter()
@@ -297,6 +298,12 @@ function serializeBlocks(blocks) {
     .filter(Boolean)
     .join('\n\n')
 }
+
+const dayCharCount = computed(() => charCount(
+  editOpen.value
+    ? serializeBlocks(editBlocks.value)
+    : dayEntries.value.map((r) => r.content || '').join('\n')
+))
 
 function onBlockFocus(i) {
   activeBlockIdx = i
@@ -622,7 +629,7 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
         </button>
         <div class="dd-date">
           <b>{{ dayParam }}</b>
-          <span>{{ editOpen ? autoTipText : `${dayLabel(dayParam)} · ${weekday(dayParam)}` }}</span>
+          <span>{{ editOpen ? autoTipText : `${dayLabel(dayParam)} · ${weekday(dayParam)}` }} · 本日 {{ dayCharCount }} 字</span>
         </div>
       </div>
 
@@ -743,7 +750,7 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
       <input
         ref="searchInput"
         v-model="searchQ"
-        placeholder="搜索日记正文…"
+        placeholder="搜索正文（空格分隔多词，模糊匹配）"
         style="flex:1;min-width:0"
         @input="onSearchInput"
         @keyup.esc="closeSearch"
@@ -786,7 +793,7 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
               @click.stop="openLightbox(imagesOf(r.content), i, r.day)"
             />
           </div>
-          <p v-if="textOf(r.content)" class="dx-body">{{ summary(textOf(r.content), 100) }}</p>
+          <p v-if="textOf(r.content)" class="dx-body"><template v-for="(p, i) in highlightParts(snippet(textOf(r.content), searchQ, 100), searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></p>
         </div>
       </article>
       <div v-if="list.length < total" class="load-more-row">
@@ -814,7 +821,7 @@ useRefresh(() => (isDayView.value ? loadDayList(dayParam.value) : load()))
           <div class="ax-hint">{{ dayLabel(form.day) }} · {{ form.day }}</div>
         </div>
         <div class="field">
-          <label>正文（支持插入图片）</label>
+          <label>正文（支持插入图片） · {{ charCount(form.content) }} 字</label>
           <textarea v-model="form.content" placeholder="今天发生了什么…" class="diary-body" style="min-height:220px" />
           <div class="toolbar" style="margin:8px 0 0">
             <button type="button" class="ax-btn" :disabled="uploading" @click="imageInput.click()">

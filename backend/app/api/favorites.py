@@ -3,11 +3,12 @@ import json
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.errors import bad_request, conflict, not_found
+from app.core.fuzzy import fuzzy_match
 from app.db import get_db
 from app.models import Favorite, FavoriteTag, FavoriteTagLink
 from app.schemas.common import Paginated
@@ -188,16 +189,16 @@ def list_favorites(
         stmt = stmt.where(Favorite.id.in_(archived_ids) if archived else Favorite.id.notin_(archived_ids))
     if tag_id:
         stmt = stmt.where(Favorite.id.in_(select(FavoriteTagLink.favorite_id).where(FavoriteTagLink.tag_id == tag_id)))
+    order = stmt.order_by(Favorite.created_at.desc())
     if kw:
-        escaped = kw.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        pattern = f'%{escaped}%'
         # 图片收藏的 content 是图片地址，不当文字搜索；仍可按标题命中
-        stmt = stmt.where(or_(
-            Favorite.title.ilike(pattern, escape='\\'),
-            and_(Favorite.kind != 'image', Favorite.content.ilike(pattern, escape='\\')),
-        ))
-    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.scalars(stmt.order_by(Favorite.created_at.desc()).limit(limit).offset(offset)).all()
+        rows = [f for f in db.scalars(order).all()
+                if fuzzy_match((f.title or '') if f.kind == 'image' else ((f.title or '') + '\n' + (f.content or '')), kw)]
+        total = len(rows)
+        rows = rows[offset:offset + limit]
+    else:
+        total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+        rows = db.scalars(order.limit(limit).offset(offset)).all()
     return Paginated(items=[_out(db, f) for f in rows], total=total, limit=limit, offset=offset)
 
 
