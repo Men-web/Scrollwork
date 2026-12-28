@@ -12,6 +12,7 @@ import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
 import { useRefresh } from '../composables/refresh'
 import { charCount, highlightParts, snippet } from '../composables/fuzzy'
+import { status as offlineStatus } from '../composables/offline'
 
 const route = useRoute()
 const router = useRouter()
@@ -321,6 +322,7 @@ const autoTipText = computed(() => {
   if (!editOpen.value) return ''
   if (autoState.value === 'saving') return '自动保存中…'
   if (autoState.value === 'error') return '自动保存失败，请点保存'
+  if (offlineStatus.pending > 0 && !offlineStatus.syncing) return '已存本机，联网后自动同步'
   return '已自动保存 · 改动即存'
 })
 

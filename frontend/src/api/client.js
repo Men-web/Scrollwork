@@ -3,7 +3,15 @@
  * - 相对路径 /api，开发期由 vite 代理，生产同域部署
  * - 统一错误体 {code,message,detail} → 抛 ApiError
  * - 仅 JSON 与 multipart 两种，不混用
+ * - 日记 / 收藏 / 图片走离线兜底：网络不佳先存本机，联网自动同步
  */
+import { pushToast } from '../composables/toast'
+import {
+  initOffline, isTransient, ready, status, setCache, view,
+  recordQuery, favoriteQuery, recordsStats, findInView, enqueueWrite,
+  triggerSync, offlineImageDataUrl, flushPersist,
+} from '../composables/offline'
+
 export class ApiError extends Error {
   constructor(code, message, detail, status) {
     super(message)
@@ -67,14 +75,52 @@ export const api = {
   upload: (path, formData) => request('POST', path, { form: formData }),
 }
 
+let offlineHinted = false
+function noteOffline() {
+  if (!offlineHinted) {
+    offlineHinted = true
+    pushToast('网络不佳，已切换本机保存；联网后自动同步', 'info', 5000)
+  }
+}
+function noteOnline() { offlineHinted = false }
+
+function tmpId(prefix) {
+  return `tmp_${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+}
+
+async function offlineWrite(kind, op, id, body) {
+  await ready
+  const target = op === 'create' ? (id || tmpId(kind === 'record' ? 'r' : kind === 'tag' ? 't' : 'f')) : id
+  const local = enqueueWrite(kind, op, target, body)
+  if (op === 'create' && !local) return null
+  await flushPersist()
+  await triggerSync({ quiet: true })
+  if (status.pending > 0) noteOffline()
+  return op === 'delete' ? null : findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', target) || local
+}
+
 // 图片上传到静态资源（对话/日记/收藏/头像共用）
 export const imagesApi = {
-  upload: (file) => {
+  upload: async (file) => {
     const fd = new FormData()
     fd.append('image', file)
-    return api.upload('/api/uploads/images', fd).then((r) => r.url)
+    try {
+      const r = await api.upload('/api/uploads/images', fd)
+      noteOnline()
+      return r.url
+    } catch (e) {
+      if (!isTransient(e)) throw e
+      const dataUrl = await offlineImageDataUrl(file)
+      if (dataUrl.length > 12 * 1024 * 1024) {
+        throw new ApiError('OFFLINE_IMAGE_TOO_LARGE', '图片过大，离线暂无法暂存，请联网后再添加', null, 0)
+      }
+      noteOffline()
+      pushToast('图片已暂存本机，联网后自动上传', 'info', 4200)
+      return dataUrl
+    }
   },
 }
+
 
 // ---- 领域 API：集中在此，视图只调这些方法，不拼路径 ----
 // 数据导入：Echo 备份 ZIP / 可话「我的动态」文件夹或 ZIP（只导日记）
@@ -89,24 +135,97 @@ export const importApi = {
 }
 
 export const recordsApi = {
-  list: (query) => api.get('/api/records', query),
-  stats: () => api.get('/api/records/stats'),
-  get: (id) => api.get(`/api/records/${id}`),
-  create: (body) => api.post('/api/records', body),
-  update: (id, body) => api.patch(`/api/records/${id}`, body),
-  remove: (id) => api.delete(`/api/records/${id}`),
+  list: async (query = {}) => {
+    await ready
+    try {
+      const res = await api.get('/api/records', query)
+      setCache('records', res?.items || [])
+      noteOnline()
+      return recordQuery(query)
+    } catch (e) {
+      if (isTransient(e)) { noteOffline(); return recordQuery(query) }
+      throw e
+    }
+  },
+  stats: async () => {
+    await ready
+    try {
+      const res = await api.get('/api/records/stats')
+      noteOnline()
+      return res
+    } catch (e) {
+      if (isTransient(e)) return recordsStats()
+      throw e
+    }
+  },
+  get: async (id) => {
+    await ready
+    try {
+      const res = await api.get(`/api/records/${id}`)
+      noteOnline()
+      return res
+    } catch (e) {
+      if (isTransient(e)) {
+        const local = findInView('record', id)
+        if (local) return local
+      }
+      throw e
+    }
+  },
+  create: (body) => offlineWrite('record', 'create', null, body),
+  update: (id, body) => offlineWrite('record', 'update', id, body),
+  remove: (id) => offlineWrite('record', 'delete', id),
 }
 
 export const favoritesApi = {
-  list: (query) => api.get('/api/favorites', query),
-  get: (id) => api.get(`/api/favorites/${id}`),
-  create: (body) => api.post('/api/favorites', body),
-  update: (id, body) => api.patch(`/api/favorites/${id}`, body),
-  remove: (id) => api.delete(`/api/favorites/${id}`),
-  tags: () => api.get('/api/favorite-tags'),
-  addTag: (name) => api.post('/api/favorite-tags', { name }),
-  renameTag: (id, name) => api.patch(`/api/favorite-tags/${id}`, { name }),
-  removeTag: (id) => api.delete(`/api/favorite-tags/${id}`),
+  list: async (query = {}) => {
+    await ready
+    try {
+      const [f, t] = await Promise.all([
+        api.get('/api/favorites', query),
+        api.get('/api/favorite-tags'),
+      ])
+      setCache('favorites', f?.items || [])
+      setCache('tags', t || [])
+      noteOnline()
+      return favoriteQuery(query)
+    } catch (e) {
+      if (isTransient(e)) { noteOffline(); return favoriteQuery(query) }
+      throw e
+    }
+  },
+  get: async (id) => {
+    await ready
+    try {
+      const res = await api.get(`/api/favorites/${id}`)
+      noteOnline()
+      return res
+    } catch (e) {
+      if (isTransient(e)) {
+        const local = findInView('favorite', id)
+        if (local) return local
+      }
+      throw e
+    }
+  },
+  create: (body) => offlineWrite('favorite', 'create', null, body),
+  update: (id, body) => offlineWrite('favorite', 'update', id, body),
+  remove: (id) => offlineWrite('favorite', 'delete', id),
+  tags: async () => {
+    await ready
+    try {
+      const t = await api.get('/api/favorite-tags')
+      setCache('tags', t || [])
+      noteOnline()
+      return view().tags
+    } catch (e) {
+      if (isTransient(e)) { noteOffline(); return view().tags }
+      throw e
+    }
+  },
+  addTag: (name) => offlineWrite('tag', 'create', null, { name }),
+  renameTag: (id, name) => offlineWrite('tag', 'update', id, { name }),
+  removeTag: (id) => offlineWrite('tag', 'delete', id),
 }
 
 export const filesApi = {
@@ -213,3 +332,5 @@ export const authApi = {
   login: (pin) => api.post('/api/auth/login', { pin }),
   logout: () => api.post('/api/auth/logout'),
 }
+
+initOffline({ api, toast: pushToast })

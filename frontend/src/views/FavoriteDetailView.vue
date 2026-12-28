@@ -8,6 +8,7 @@ import { formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
 import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
+import { status as offlineStatus } from '../composables/offline'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +34,7 @@ let timer = null
 
 const statusText = computed(() => {
   if (saveState.value === 'saving') return '自动保存中…'
+  if (offlineStatus.pending > 0 && !offlineStatus.syncing) return '已存本机，联网后自动同步'
   if (saveState.value === 'saved') return '已自动保存'
   if (saveState.value === 'dirty') return '有未保存内容'
   return item.value ? formatTime(item.value.created_at) : ''

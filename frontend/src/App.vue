@@ -7,6 +7,7 @@ import ToastHost from './components/ToastHost.vue'
 import ConfirmHost from './components/ConfirmHost.vue'
 import LightboxHost from './components/LightboxHost.vue'
 import CommandPalette from './components/CommandPalette.vue'
+import SyncBanner from './components/SyncBanner.vue'
 import { skinClass, skinVars, cycleSkin, activeSkin } from './styles/skins/state'
 import { settingsApi, imagesApi, authApi } from './api/client'
 import { pushToast, notifyError } from './composables/toast'
@@ -298,6 +299,7 @@ const ptrStyle = computed(() => ({
     </aside>
 
     <div ref="mainEl" class="ax-main">
+      <SyncBanner />
       <!-- 下拉刷新指示：下拉时跟手，松手触发后转圈 -->
       <div class="ax-ptr" :class="{ 'is-busy': ptrBusy, 'is-drag': ptrDragging }" :style="ptrStyle" aria-hidden="true">
         <Icon name="refresh" :size="16" />
