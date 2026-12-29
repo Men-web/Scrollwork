@@ -100,17 +100,50 @@ async function offlineWrite(kind, op, id, body) {
 }
 
 // 图片上传到静态资源（对话/日记/收藏/头像共用）
+// 大图先在浏览器压缩，文件名统一 ASCII，避免手机原图超限或反代因文件名/大请求报 400
+const SAFE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif'])
+function safeImageName(file, compressed) {
+  const raw = String(file?.name || 'img')
+  const ext = (raw.split('.').pop() || '').toLowerCase()
+  const safeExt = compressed ? 'jpg' : (SAFE_EXTS.has(ext) ? ext : 'jpg')
+  return `img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}.${safeExt}`
+}
+
+async function compressIfNeeded(file) {
+  const limit = 6 * 1024 * 1024
+  if (file.size <= limit) return { file, compressed: false }
+  if (!/^image\//.test(file.type) || /heic|heif|svg|tiff/i.test(file.type)) return { file, compressed: false }
+  try {
+    const bitmap = await createImageBitmap(file)
+    const maxSide = 1920
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height))
+    const w = Math.max(1, Math.round(bitmap.width * scale))
+    const h = Math.max(1, Math.round(bitmap.height * scale))
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
+    if (bitmap.close) bitmap.close()
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+    if (blob && blob.size < file.size) {
+      return { file: new File([blob], 'photo.jpg', { type: 'image/jpeg' }), compressed: true }
+    }
+  } catch { /* 解码失败则原样上传，由后端报错提示 */ }
+  return { file, compressed: false }
+}
+
 export const imagesApi = {
   upload: async (file) => {
+    const { file: prepared, compressed } = await compressIfNeeded(file)
     const fd = new FormData()
-    fd.append('image', file)
+    fd.append('image', prepared, safeImageName(file, compressed))
     try {
       const r = await api.upload('/api/uploads/images', fd)
       noteOnline()
       return r.url
     } catch (e) {
       if (!isTransient(e)) throw e
-      const dataUrl = await offlineImageDataUrl(file)
+      const dataUrl = await offlineImageDataUrl(prepared)
       if (dataUrl.length > 12 * 1024 * 1024) {
         throw new ApiError('OFFLINE_IMAGE_TOO_LARGE', '图片过大，离线暂无法暂存，请联网后再添加', null, 0)
       }

@@ -132,9 +132,16 @@ async function onImagesPick(e) {
   const files = [...(e.target.files || [])]
   if (!files.length) return
   try {
-    for (const file of files) form.value.images.push(await imagesApi.upload(file))
-    pushToast(`已添加 ${files.length} 张图片`, 'success')
-  } catch (err) { notifyError(err) } finally { e.target.value = '' }
+    let ok = 0
+    const failed = []
+    for (const file of files) {
+      try { form.value.images.push(await imagesApi.upload(file)); ok++ }
+      catch (err) { failed.push(`${file.name}：${err?.message || '上传失败'}`) }
+    }
+    if (ok) {
+      pushToast(failed.length ? `已添加 ${ok} 张，${failed.length} 张失败（${failed[0]}）` : `已添加 ${ok} 张图片`, failed.length ? 'info' : 'success', 5000)
+    } else if (failed.length) notifyError(new Error(failed[0]))
+  } finally { e.target.value = '' }
 }
 
 function removeImage(i) { form.value.images.splice(i, 1) }
