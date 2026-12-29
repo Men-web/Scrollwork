@@ -45,6 +45,7 @@ const list = ref(initialCache || [])
 const tags = ref(favCache.tags || [])
 const editorOpen = ref(false)
 const saving = ref(false)
+const imagesUploading = ref(0) // 正在上传的图片数，上传未全部完成前禁止保存
 const editing = ref(null)
 const tagOpen = ref(false)
 const newTag = ref('')
@@ -133,12 +134,14 @@ function openDetail(f) { router.push(`/favorites/${f.id}`) }
 async function onImagesPick(e) {
   const files = [...(e.target.files || [])]
   if (!files.length) return
+  imagesUploading.value += files.length
   try {
     let ok = 0
     const failed = []
     for (const file of files) {
       try { form.value.images.push(await imagesApi.upload(file)); ok++ }
       catch (err) { failed.push(`${file.name}：${err?.message || '上传失败'}`) }
+      finally { imagesUploading.value = Math.max(0, imagesUploading.value - 1) }
     }
     if (ok) {
       pushToast(failed.length ? `已添加 ${ok} 张，${failed.length} 张失败（${failed[0]}）` : `已添加 ${ok} 张图片`, failed.length ? 'info' : 'success', 5000)
@@ -155,7 +158,7 @@ function toggleTag(id) {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || imagesUploading.value > 0) return
   saving.value = true
   try {
     let content = form.value.content
@@ -400,7 +403,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         <input v-else v-model="form.content" placeholder="example.com 或 https://…" />
       </div>
       <div class="field">
-        <label>图片（可多选，已选 {{ form.images.length }} 张）</label>
+        <label>图片（可多选，已选 {{ form.images.length }} 张<span v-if="imagesUploading"> · 上传中 {{ imagesUploading }} 张…</span>）</label>
         <input type="file" accept="image/*" multiple @change="onImagesPick" />
         <div v-if="form.images.length" class="img-grid" style="margin-top:8px">
           <div v-for="(img, i) in form.images" :key="i" class="img-cell">
@@ -422,7 +425,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
       </div>
       <div class="toolbar" style="justify-content:flex-end">
         <button type="button" class="ax-btn" @click="editorOpen=false">取消</button>
-        <button type="button" class="ax-btn is-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
+        <button type="button" class="ax-btn is-primary" :disabled="saving || imagesUploading > 0" @click="save">{{ imagesUploading > 0 ? '图片上传中…' : saving ? '保存中…' : '保存' }}</button>
       </div>
     </Sheet>
 

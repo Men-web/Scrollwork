@@ -173,7 +173,7 @@ function markDirty() {
 
 async function save() {
   if (!item.value || !editOpen.value) return true
-  if (saveState.value === 'saving') return true
+  if (saveState.value === 'saving' || uploading.value) return true
   clearTimeout(timer)
   saveState.value = 'saving'
   try {
@@ -204,6 +204,7 @@ async function onPickImages(e) {
     }
     if (ok) {
       pushToast(failed.length ? `已添加 ${ok} 张，${failed.length} 张失败（${failed[0]}）` : `已添加 ${ok} 张图片`, failed.length ? 'info' : 'success', 5000)
+      uploading.value = false // 先放开保存门闩，再一次性保存全部图片
       await save()
     } else if (failed.length) notifyError(new Error(failed[0]))
   } finally {
