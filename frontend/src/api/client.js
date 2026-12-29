@@ -32,7 +32,7 @@ async function parse(resp) {
   }
 }
 
-async function request(method, path, { body, query, form, headers } = {}) {
+async function request(method, path, { body, query, form, headers, timeout } = {}) {
   const url = new URL(path, window.location.origin)
   if (query) {
     Object.entries(query).forEach(([k, v]) => {
@@ -48,11 +48,23 @@ async function request(method, path, { body, query, form, headers } = {}) {
     opts.body = JSON.stringify(body)
   }
 
+  // 弱网下 fetch 可能一直挂着不返回，用户以为「点保存没反应」而反复点
+  // 给请求加超时，超时按网络异常处理，交给离线队列兜底
+  const ms = timeout ?? (form ? 90000 : 25000)
+  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null
+  let timer = null
+  if (ctrl) {
+    timer = setTimeout(() => ctrl.abort(), ms)
+    opts.signal = ctrl.signal
+  }
+
   let resp
   try {
     resp = await fetch(url.pathname + url.search, opts)
   } catch (e) {
     throw new ApiError('NETWORK_ERROR', '无法连接后端服务，请确认已启动。', null, 0)
+  } finally {
+    if (timer) clearTimeout(timer)
   }
 
   const data = await parse(resp)
@@ -94,7 +106,9 @@ async function offlineWrite(kind, op, id, body) {
   const local = enqueueWrite(kind, op, target, body)
   if (op === 'create' && !local) return null
   await flushPersist()
-  await triggerSync({ quiet: true })
+  // 同步放后台，不阻塞保存按钮：弱网下若 await 同步，界面会像「点保存没反应」，
+  // 用户反复点就会生成多条重复记录
+  triggerSync({ quiet: true })
   if (status.pending > 0) noteOffline()
   return op === 'delete' ? null : findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', target) || local
 }
@@ -122,8 +136,20 @@ async function compressIfNeeded(file) {
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(bitmap, 0, 0, w, h)
     if (bitmap.close) bitmap.close()
+    // 某些格式（HEIC/EXIF 旋转等）在 WebView 里会解码成全透明空白画布，
+    // 抽样若全透明则放弃压缩、原样上传，避免存进一条空白图
+    const pts = [[0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1], [w >> 1, h >> 1], [w >> 1, h >> 2], [w >> 1, (h * 3) >> 2]]
+    let hasPixel = false
+    for (const [x, y] of pts) {
+      try { if (ctx.getImageData(x, y, 1, 1).data[3] > 0) { hasPixel = true; break } } catch { hasPixel = true; break }
+    }
+    if (!hasPixel) {
+      canvas.width = 0; canvas.height = 0
+      return { file, compressed: false }
+    }
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82))
     canvas.width = 0; canvas.height = 0 // 及时释放手机 WebView 内存
     if (blob && blob.size < file.size) {

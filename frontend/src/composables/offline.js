@@ -79,8 +79,9 @@ function onVisible() {
   if (document.visibilityState === 'visible' && status.online && state.queue.length) sync({ quiet: true })
 }
 
+// HTTP_400 是反代/传输层空响应（Apache 400），不是后端业务 400（业务错误 code=BAD_REQUEST）
 export const isTransient = (err) =>
-  !err || err.code === 'NETWORK_ERROR' || err.status === 0 || [502, 503, 504].includes(err.status)
+  !err || err.code === 'NETWORK_ERROR' || err.code === 'HTTP_400' || err.status === 0 || [502, 503, 504].includes(err.status)
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -329,6 +330,18 @@ const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)))
 export function enqueueWrite(kind, op, targetId, body) {
   const data = plain(body) || {}
   const id = targetId || rid(kind === 'record' ? 'r' : kind === 'tag' ? 't' : 'f')
+  // 防重复提交：30 秒内同类型、同内容的未同步 create 合并为一条，
+  // 避免弱网下连点保存生成多条一模一样的收藏
+  if (op === 'create') {
+    const sig = JSON.stringify(data)
+    const now = Date.now()
+    const dup = state.queue.find((q) =>
+      q.kind === kind && q.op === 'create' &&
+      JSON.stringify(q.body || {}) === sig &&
+      now - Date.parse(q.createdAt || 0) < 30000
+    )
+    if (dup) return findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', dup.localId || dup.targetId)
+  }
   const createIdx = op === 'create' ? -1 : state.queue.findIndex((q) => q.kind === kind && q.op === 'create' && (q.localId === id || q.targetId === id || resolveId(q.localId) === resolveId(id)))
   const entry = { kind, op, targetId: id, localId: op === 'create' ? id : null, body: data, createdAt: nowIso(), attempts: 0 }
   if (op === 'update' && createIdx >= 0) {

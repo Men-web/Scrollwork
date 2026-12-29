@@ -44,6 +44,7 @@ const initialCache = favCache.byFilter[cacheKey()]
 const list = ref(initialCache || [])
 const tags = ref(favCache.tags || [])
 const editorOpen = ref(false)
+const saving = ref(false)
 const editing = ref(null)
 const tagOpen = ref(false)
 const newTag = ref('')
@@ -154,6 +155,8 @@ function toggleTag(id) {
 }
 
 async function save() {
+  if (saving.value) return
+  saving.value = true
   try {
     let content = form.value.content
     if (form.value.kind === 'link') content = normalizeUrl(content)
@@ -167,8 +170,9 @@ async function save() {
     else await favoritesApi.create(body)
     pushToast('已保存', 'success')
     editorOpen.value = false
-    await load()
+    load()
   } catch (e) { notifyError(e) }
+  finally { saving.value = false }
 }
 
 async function remove(f) {
@@ -418,7 +422,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
       </div>
       <div class="toolbar" style="justify-content:flex-end">
         <button type="button" class="ax-btn" @click="editorOpen=false">取消</button>
-        <button type="button" class="ax-btn is-primary" @click="save">保存</button>
+        <button type="button" class="ax-btn is-primary" :disabled="saving" @click="save">{{ saving ? '保存中…' : '保存' }}</button>
       </div>
     </Sheet>
 

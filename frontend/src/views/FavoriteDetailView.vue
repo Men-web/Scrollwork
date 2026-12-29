@@ -173,6 +173,7 @@ function markDirty() {
 
 async function save() {
   if (!item.value || !editOpen.value) return true
+  if (saveState.value === 'saving') return true
   clearTimeout(timer)
   saveState.value = 'saving'
   try {
