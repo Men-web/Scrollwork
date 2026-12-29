@@ -8,6 +8,7 @@ import { formatTime } from '../composables/utils'
 import { pushToast, notifyError } from '../composables/toast'
 import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
+import { previewUrl } from '../composables/offline'
 import { status as offlineStatus } from '../composables/offline'
 
 const route = useRoute()
@@ -298,7 +299,7 @@ onBeforeUnmount(() => clearTimeout(timer))
       />
         <div v-if="draft.images.length" class="fd-imgs">
           <div v-for="(img, i) in draft.images" :key="i" class="fd-img-cell">
-            <img :src="img" alt="收藏图片" @click="openLightbox(draft.images, i)" />
+            <img :src="previewUrl(img)" alt="收藏图片" @click="openLightbox(draft.images.map(previewUrl), i)" />
             <button type="button" class="fd-img-del" aria-label="移除这张图片" @click="removeImage(i)">
               <Icon name="x" :size="14" />
             </button>
@@ -324,10 +325,10 @@ onBeforeUnmount(() => clearTimeout(timer))
         <img
           v-for="(img, i) in item.images"
           :key="i"
-          :src="img"
+          :src="previewUrl(img)"
           alt="收藏图片"
           class="fd-img"
-          @click="openLightbox(item.images, i, item.title || '')"
+          @click="openLightbox(item.images.map(previewUrl), i, item.title || '')"
         />
       </div>
 

@@ -17,6 +17,7 @@ import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
 import { useRefresh } from '../composables/refresh'
 import { highlightParts } from '../composables/fuzzy'
+import { previewUrl } from '../composables/offline'
 
 const route = useRoute()
 const router = useRouter()
@@ -68,7 +69,7 @@ const KINDS = [
 const kindIcon = (v) => KINDS.find((k) => k.v === v)?.icon || 'dot'
 const kindLabel = (v) => KINDS.find((k) => k.v === v)?.label || v
 const kindOptions = [{ value: '', label: '所有类型' }, ...KINDS.map((k) => ({ value: k.v, label: k.label }))]
-const imagesOfFav = (f) => (f.images?.length ? f.images : (f.kind === 'image' && f.content ? [f.content] : []))
+const imagesOfFav = (f) => (f.images?.length ? f.images : (f.kind === 'image' && f.content ? [f.content] : [])).map(previewUrl)
 
 async function load({ silent = false } = {}) {
   const key = cacheKey()
@@ -399,7 +400,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         <input type="file" accept="image/*" multiple @change="onImagesPick" />
         <div v-if="form.images.length" class="img-grid" style="margin-top:8px">
           <div v-for="(img, i) in form.images" :key="i" class="img-cell">
-            <img :src="img" alt="预览" />
+            <img :src="previewUrl(img)" alt="预览" />
             <button type="button" class="ax-icon-btn" aria-label="移除这张" @click="removeImage(i)"><Icon name="x" :size="12" /></button>
           </div>
         </div>

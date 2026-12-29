@@ -11,7 +11,9 @@ import { reactive } from 'vue'
 import { fuzzyMatch, charCount } from './fuzzy'
 
 const DB_NAME = 'scrollwork_offline_v1'
+const DB_VERSION = 2
 const STORE = 'kv'
+const BLOB_STORE = 'blobs'
 const STATE_KEY = 'state'
 
 export const status = reactive({
@@ -29,7 +31,8 @@ const state = {
   tags: [],        // 服务端标签镜像
   queue: [],       // 待同步操作
   idMap: {},       // 临时 id -> 服务端 id
-  urlMap: {},      // 离线 dataURL -> 服务端图片 URL
+  urlMap: {},      // 离线图片引用 -> 服务端图片 URL
+  previewMap: {},  // 离线图片引用 -> 本地 objectURL（仅当前会话预览）
   updatedAt: 0,
 }
 
@@ -81,9 +84,10 @@ export const isTransient = (err) =>
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1)
+    const req = indexedDB.open(DB_NAME, DB_VERSION)
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE)
+      if (!req.result.objectStoreNames.contains(BLOB_STORE)) req.result.createObjectStore(BLOB_STORE)
     }
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
@@ -107,6 +111,7 @@ async function loadState() {
       state.queue = Array.isArray(data.queue) ? data.queue : []
       state.idMap = data.idMap && typeof data.idMap === 'object' ? data.idMap : {}
       state.urlMap = data.urlMap && typeof data.urlMap === 'object' ? data.urlMap : {}
+      state.previewMap = {}
       state.updatedAt = data.updatedAt || 0
     }
   } catch {
@@ -115,6 +120,7 @@ async function loadState() {
   status.pending = state.queue.length
   status.offlineMode = state.queue.length > 0
   initialized = true
+  rebuildPreviews()
 }
 
 export const ready = loadState()
@@ -158,7 +164,8 @@ export const resolveId = (id) => (id && state.idMap[id]) || id
 const replaceUrl = (s) => {
   if (typeof s !== 'string') return s
   let out = s
-  for (const [from, to] of Object.entries(state.urlMap)) {
+  const maps = { ...state.previewMap, ...state.urlMap }
+  for (const [from, to] of Object.entries(maps)) {
     if (out.includes(from)) out = out.split(from).join(to)
   }
   return out
@@ -338,18 +345,81 @@ export function enqueueWrite(kind, op, targetId, body) {
   return findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', id)
 }
 
-// ---- 图片：dataURL <-> Blob ----
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader()
-    fr.onload = () => resolve(fr.result)
-    fr.onerror = () => reject(fr.error)
-    fr.readAsDataURL(file)
-  })
+// ---- 图片：离线原文件单独存 IndexedDB blobs，正文只放短引用 ----
+// 避免把多张大图转成 dataURL 塞进收藏正文，撑爆队列与同步请求体
+const isPendingImage = (v) =>
+  typeof v === 'string' && (v.startsWith('data:image/') || v.startsWith('offline://blob_'))
+
+function hasPendingImage(v) {
+  if (isPendingImage(v)) return true
+  if (Array.isArray(v)) return v.some(hasPendingImage)
+  if (v && typeof v === 'object') return Object.values(v).some(hasPendingImage)
+  return false
 }
 
-export function offlineImageDataUrl(file) {
-  return fileToDataUrl(file)
+// 视图显示离线图片时把内部引用换成可预览的本地地址
+export const previewUrl = (u) => {
+  if (typeof u !== 'string' || !u.startsWith('offline://blob_')) return u
+  return state.urlMap[u] || state.previewMap[u] || u
+}
+
+export async function offlineImageRef(file) {
+  const ref = `offline://blob_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
+  const db = await openDb()
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOB_STORE, 'readwrite')
+      tx.objectStore(BLOB_STORE).put({ file, name: file?.name || 'photo.jpg' }, ref)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } finally { db.close() }
+  if (typeof URL !== 'undefined' && URL.createObjectURL) state.previewMap[ref] = URL.createObjectURL(file)
+  return ref
+}
+
+async function getOfflineBlob(ref) {
+  const db = await openDb()
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOB_STORE, 'readonly')
+      const req = tx.objectStore(BLOB_STORE).get(ref)
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+  } finally { db.close() }
+}
+
+async function deleteOfflineBlob(ref) {
+  const db = await openDb()
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOB_STORE, 'readwrite')
+      tx.objectStore(BLOB_STORE).delete(ref)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } finally { db.close() }
+}
+
+// 刷新后重建离线图片的本机预览（同步成功后会被正式 URL 替换）
+async function rebuildPreviews() {
+  const refs = new Set()
+  const collect = (v) => {
+    if (typeof v === 'string' && v.startsWith('offline://blob_')) refs.add(v)
+    else if (Array.isArray(v)) v.forEach(collect)
+    else if (v && typeof v === 'object') Object.values(v).forEach(collect)
+  }
+  collect(state.queue.map((q) => q.body))
+  collect(state.records)
+  collect(state.favorites)
+  for (const ref of refs) {
+    if (state.urlMap[ref] || state.previewMap[ref]) continue
+    try {
+      const found = await getOfflineBlob(ref)
+      if (found?.file && URL.createObjectURL) state.previewMap[ref] = URL.createObjectURL(found.file)
+    } catch { /* 忽略损坏的离线图片 */ }
+  }
 }
 
 function dataUrlToFile(dataUrl) {
@@ -361,36 +431,63 @@ function dataUrlToFile(dataUrl) {
   return new File([bytes], 'offline-upload.' + (mime.split('/')[1] || 'jpg'), { type: mime })
 }
 
-function hasDataUrl(v) {
-  if (typeof v === 'string') return v.startsWith('data:image/')
-  if (Array.isArray(v)) return v.some(hasDataUrl)
-  if (v && typeof v === 'object') return Object.values(v).some(hasDataUrl)
-  return false
+function safeUploadName(file) {
+  const ext = (String(file?.name || '').split('.').pop() || '').toLowerCase()
+  const ok = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'avif', 'heic', 'heif'].includes(ext)
+  return `img_${Date.now().toString(36)}.${ok ? ext : 'jpg'}`
+}
+
+async function uploadPendingImage(file) {
+  let lastErr
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const fd = new FormData()
+      fd.append('image', file, safeUploadName(file))
+      const res = await http.upload('/api/uploads/images', fd)
+      if (res?.url) return res.url
+      lastErr = new Error('图片上传未返回地址')
+    } catch (e) {
+      lastErr = e
+    }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 400 * (attempt + 1)))
+  }
+  throw lastErr
 }
 
 async function materializeBody(body) {
-  if (!body || !hasDataUrl(body)) return body
-  const out = { ...body }
-  const urls = new Set()
+  if (!body || !hasPendingImage(body)) return body
+  const out = plain(body)
+  const refs = new Set()
   const collect = (v) => {
-    if (typeof v === 'string' && v.startsWith('data:image/')) urls.add(v)
+    if (isPendingImage(v)) refs.add(v)
     else if (Array.isArray(v)) v.forEach(collect)
     else if (v && typeof v === 'object') Object.values(v).forEach(collect)
   }
   collect(out)
-  for (const dataUrl of urls) {
-    if (state.urlMap[dataUrl]) continue
-    const fd = new FormData()
-    fd.append('image', dataUrlToFile(dataUrl))
-    const res = await http.upload('/api/uploads/images', fd)
-    const url = res?.url
-    if (!url) throw new Error('图片上传未返回地址')
-    state.urlMap[dataUrl] = url
+  for (const ref of refs) {
+    if (state.urlMap[ref]) continue
+    let file
+    if (ref.startsWith('offline://blob_')) {
+      const found = await getOfflineBlob(ref)
+      file = found?.file
+    } else {
+      file = dataUrlToFile(ref)
+    }
+    if (!file) throw new Error('离线图片数据缺失，请重新添加该图片')
+    const url = await uploadPendingImage(file)
+    state.urlMap[ref] = url
     // 同步替换所有队列和镜像里的离线图片地址
     for (const q of state.queue) q.body = rewriteUrls(q.body)
     state.records = rewriteUrls(state.records)
     state.favorites = rewriteUrls(state.favorites)
     persist()
+    if (ref.startsWith('offline://blob_')) {
+      if (state.previewMap[ref]) {
+        URL.revokeObjectURL?.(state.previewMap[ref])
+        delete state.previewMap[ref]
+      }
+      await deleteOfflineBlob(ref)
+    }
   }
   return rewriteUrls(out)
 }
@@ -502,16 +599,25 @@ export function sync({ quiet = false } = {}) {
 }
 
 export function triggerSync({ quiet = false } = {}) {
-  if (!status.online) {
-    if (!quiet) notify('当前离线，改动已存本机，联网后会自动同步', 'info')
-    return Promise.resolve(0)
-  }
+  // 浏览器在线状态可能滞后/误报，点「立即同步」时总是实际尝试一次
+  if (!status.online && !quiet) notify('正在尝试同步本机改动…', 'info')
   return sync({ quiet })
 }
 
-export function clearOfflineState() {
+export async function clearOfflineState() {
   state.records = []; state.favorites = []; state.tags = []
   state.queue = []; state.idMap = {}; state.urlMap = {}
+  for (const u of Object.values(state.previewMap)) URL.revokeObjectURL?.(u)
+  state.previewMap = {}
+  const db = await openDb()
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BLOB_STORE, 'readwrite')
+      tx.objectStore(BLOB_STORE).clear()
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+  } finally { db.close() }
   persist()
 }
 

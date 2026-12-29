@@ -17,7 +17,7 @@ async function retry() {
         <small v-if="status.lastError" class="sync-err">（{{ status.lastError }}）</small>
       </template>
     </span>
-    <button type="button" class="sync-btn" :disabled="status.syncing || !status.online" @click="retry">
+    <button type="button" class="sync-btn" :disabled="status.syncing" @click="retry">
       立即同步
     </button>
   </div>

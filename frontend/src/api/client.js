@@ -9,7 +9,7 @@ import { pushToast } from '../composables/toast'
 import {
   initOffline, isTransient, ready, status, setCache, view,
   recordQuery, favoriteQuery, recordsStats, findInView, enqueueWrite,
-  triggerSync, offlineImageDataUrl, flushPersist,
+  triggerSync, offlineImageRef, flushPersist,
 } from '../composables/offline'
 
 export class ApiError extends Error {
@@ -124,7 +124,8 @@ async function compressIfNeeded(file) {
     canvas.height = h
     canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
     if (bitmap.close) bitmap.close()
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82))
+    canvas.width = 0; canvas.height = 0 // 及时释放手机 WebView 内存
     if (blob && blob.size < file.size) {
       return { file: new File([blob], 'photo.jpg', { type: 'image/jpeg' }), compressed: true }
     }
@@ -133,14 +134,14 @@ async function compressIfNeeded(file) {
 }
 
 async function uploadImageWithRetry(fd) {
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < 3; attempt++) {
     try {
       return await api.upload('/api/uploads/images', fd)
     } catch (e) {
       // 弱网断流常表现为 Apache 400（HTTP_400）或 502/503/504；业务 400（超限）不重试
       const retryable = e?.code === 'HTTP_400' || isTransient(e) || [502, 503, 504].includes(e?.status)
-      if (attempt === 1 || !retryable) throw e
-      await new Promise((resolve) => setTimeout(resolve, 350))
+      if (attempt === 2 || !retryable) throw e
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)))
     }
   }
 }
@@ -156,13 +157,13 @@ export const imagesApi = {
       return r.url
     } catch (e) {
       if (!isTransient(e)) throw e
-      const dataUrl = await offlineImageDataUrl(prepared)
-      if (dataUrl.length > 12 * 1024 * 1024) {
+      if (prepared.size > 20 * 1024 * 1024) {
         throw new ApiError('OFFLINE_IMAGE_TOO_LARGE', '图片过大，离线暂无法暂存，请联网后再添加', null, 0)
       }
+      const ref = await offlineImageRef(prepared)
       noteOffline()
       pushToast('图片已暂存本机，联网后自动上传', 'info', 4200)
-      return dataUrl
+      return ref
     }
   },
 }
