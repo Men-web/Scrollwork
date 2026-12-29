@@ -127,11 +127,14 @@ jobs:
             <VirtualHost *:80>
               ServerName 154.222.31.241
               ProxyPreserveHost On
+              ProxyTimeout 120
+              LimitRequestBody 31457280
               ProxyPass / http://127.0.0.1:8777/
               ProxyPassReverse / http://127.0.0.1:8777/
               RequestHeader set X-Forwarded-Proto "http"
             </VirtualHost>
             EOF
+            rm -f /etc/apache2/sites-enabled/echo-ssl.conf
             a2dissite 000-default >/dev/null 2>&1 || true
             a2ensite scrollwork >/dev/null 2>&1
             apachectl configtest
