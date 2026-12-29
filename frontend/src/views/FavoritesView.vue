@@ -336,10 +336,15 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
           </div>
 
           <h3 v-if="f.title" class="card-title fv-card-title"><template v-for="(p, i) in highlightParts(f.title, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></h3>
-          <div v-if="imagesOfFav(f).length" class="img-grid">
-            <div v-for="(img, i) in imagesOfFav(f)" :key="i" class="img-cell">
+          <div v-if="imagesOfFav(f).length" class="thumb-grid">
+            <div v-for="(img, i) in imagesOfFav(f).slice(0, 9)" :key="i" class="img-cell">
               <img :src="img" alt="收藏图片" @click.stop="openLightbox(imagesOfFav(f), i, f.title || '')" />
             </div>
+            <div
+              v-if="imagesOfFav(f).length > 9"
+              class="img-cell img-more"
+              @click.stop="openLightbox(imagesOfFav(f), 9, f.title || '')"
+            >+{{ imagesOfFav(f).length - 9 }}</div>
           </div>
           <a v-if="f.kind === 'link' && f.content" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
             <template v-for="(p, i) in highlightParts(f.content, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>

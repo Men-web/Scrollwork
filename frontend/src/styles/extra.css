@@ -106,6 +106,9 @@ html[data-ax-motion='off'] *::after {
 
 /* ---------- 大图查看 ---------- */
 .ax-lb-portal { z-index: 110 !important; }
+.ax-lb-portal .ax-lb-figure,
+.ax-lb-portal .ax-lb-bar,
+.ax-lb-portal .ax-lb-nav { pointer-events: auto; }
 .ax-lb-figure {
   position: absolute;
   inset: 0;
@@ -142,6 +145,26 @@ html[data-ax-motion='off'] *::after {
   box-shadow: var(--ax-shadow-pop);
 }
 .ax-lb-name { max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--ax-muted); }
+.ax-lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: var(--line);
+  border-radius: 50%;
+  background: var(--ax-glass);
+  backdrop-filter: blur(var(--ax-blur));
+  color: var(--ax-fg);
+  box-shadow: var(--ax-shadow-pop);
+  cursor: pointer;
+  z-index: 2;
+}
+.ax-lb-nav.is-prev { left: 10px; }
+.ax-lb-nav.is-next { right: 10px; }
+.ax-lb-nav:hover { color: var(--ax-accent); }
 
 /* ---------- toast：PC 右上角，手机端底部居中；带类型图标、倒计时条、可滑动关闭 ---------- */
 .ax-toast-stack {
@@ -624,6 +647,37 @@ html[data-ax-motion='off'] *::after {
 .img-grid img:hover { transform: scale(1.03); filter: brightness(1.04); }
 .img-grid .img-cell { position: relative; overflow: hidden; border-radius: var(--ax-radius-sm); }
 .img-grid .img-cell .ax-icon-btn { position: absolute; top: 4px; right: 4px; background: var(--ax-surface); }
+
+/* ---------- 收藏九宫格缩略图（列表/详情展示，点击看原图） ---------- */
+.thumb-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.thumb-grid .img-cell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: var(--ax-radius-sm);
+  border: var(--line);
+  background: var(--ax-surface);
+}
+.thumb-grid .img-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border: 0;
+  border-radius: 0;
+  cursor: zoom-in;
+  transition: transform var(--ax-dur) var(--ax-ease), filter var(--ax-dur) var(--ax-ease);
+}
+.thumb-grid .img-cell img:hover { transform: scale(1.04); filter: brightness(1.04); }
+.thumb-grid .img-more {
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ax-fg);
+  background: var(--ax-glass);
+  cursor: zoom-in;
+}
 
 /* ---------- 聊天页铺满：锁定视口高度，消除底部溢出滚动 ---------- */
 .ax-root.is-chat { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }

@@ -299,8 +299,8 @@ onBeforeUnmount(() => clearTimeout(timer))
         :placeholder="item.kind === 'link' ? '网址（自动补全 https）' : '写点什么…'"
         @input="markDirty(); autoSize()"
       />
-        <div v-if="draft.images.length" class="fd-imgs">
-          <div v-for="(img, i) in draft.images" :key="i" class="fd-img-cell">
+        <div v-if="draft.images.length" class="thumb-grid">
+          <div v-for="(img, i) in draft.images" :key="i" class="img-cell">
             <img :src="previewUrl(img)" alt="收藏图片" @click="openLightbox(draft.images.map(previewUrl), i)" />
             <button type="button" class="fd-img-del" aria-label="移除这张图片" @click="removeImage(i)">
               <Icon name="x" :size="14" />
@@ -323,15 +323,15 @@ onBeforeUnmount(() => clearTimeout(timer))
       >{{ item.content }} <Icon name="link" :size="15" /></a>
       <p v-else-if="showText" class="fd-text is-editable" title="点击直接编辑" @click="startEdit">{{ item.content }}</p>
 
-      <div v-if="item.images?.length" class="fd-imgs">
-        <img
-          v-for="(img, i) in item.images"
-          :key="i"
-          :src="previewUrl(img)"
-          alt="收藏图片"
-          class="fd-img"
-          @click="openLightbox(item.images.map(previewUrl), i, item.title || '')"
-        />
+      <div v-if="item.images?.length" class="thumb-grid">
+        <div v-for="(img, i) in item.images.slice(0, 9)" :key="i" class="img-cell">
+          <img :src="previewUrl(img)" alt="收藏图片" @click="openLightbox(item.images.map(previewUrl), i, item.title || '')" />
+        </div>
+        <div
+          v-if="item.images.length > 9"
+          class="img-cell img-more"
+          @click="openLightbox(item.images.map(previewUrl), 9, item.title || '')"
+        >+{{ item.images.length - 9 }}</div>
       </div>
 
         <div class="fd-tags">
@@ -465,32 +465,15 @@ onBeforeUnmount(() => clearTimeout(timer))
 }
 .fd-link:hover { text-decoration: underline; }
 
-.fd-imgs { display: grid; gap: 14px; margin: 4px 0 22px; }
-.fd-img-cell { position: relative; }
-.fd-img-cell img {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  border-radius: 4px;
-  cursor: zoom-in;
-}
-.fd-img {
-  display: block;
-  width: 100%;
-  max-width: 100%;
-  height: auto;
-  border-radius: 4px;
-  cursor: zoom-in;
-}
+.fd-reader .thumb-grid { margin: 4px 0 22px; }
 .fd-img-del {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: 4px;
+  right: 4px;
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border: 0;
   border-radius: 50%;
   background: color-mix(in srgb, var(--ax-bg) 82%, transparent);

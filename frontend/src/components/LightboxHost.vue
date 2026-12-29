@@ -66,7 +66,7 @@ function onUp(e) {
   if (zoom.value > 1) return
   drag.value = { x: 0, y: 0, active: false }
   if (dy > 96 && Math.abs(dy) > Math.abs(dx)) { closeLightbox(); return }
-  if (many.value && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)) stepLightbox(dx < 0 ? 1 : -1)
+  if (many.value && Math.abs(dx) > 36 && Math.abs(dx) > Math.abs(dy)) stepLightbox(dx < 0 ? 1 : -1)
   // 双击/双点放大
   if (moved < 8) {
     const now = Date.now()
@@ -95,6 +95,12 @@ const imgStyle = computed(() => ({
         >
           <img :src="current" alt="大图" :style="imgStyle" draggable="false" />
         </figure>
+        <button v-if="many" type="button" class="ax-lb-nav is-prev" aria-label="上一张" @click.stop="stepLightbox(-1)">
+          <Icon name="left" :size="22" />
+        </button>
+        <button v-if="many" type="button" class="ax-lb-nav is-next" aria-label="下一张" @click.stop="stepLightbox(1)">
+          <Icon name="right" :size="22" />
+        </button>
         <div class="ax-lb-bar">
           <span class="ax-lb-name">{{ lb.name || '' }}</span>
           <span v-if="many" class="ax-meta">{{ lb.index + 1 }} / {{ lb.items.length }}</span>
