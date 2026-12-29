@@ -132,13 +132,26 @@ async function compressIfNeeded(file) {
   return { file, compressed: false }
 }
 
+async function uploadImageWithRetry(fd) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await api.upload('/api/uploads/images', fd)
+    } catch (e) {
+      // 弱网断流常表现为 Apache 400（HTTP_400）或 502/503/504；业务 400（超限）不重试
+      const retryable = e?.code === 'HTTP_400' || isTransient(e) || [502, 503, 504].includes(e?.status)
+      if (attempt === 1 || !retryable) throw e
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    }
+  }
+}
+
 export const imagesApi = {
   upload: async (file) => {
     const { file: prepared, compressed } = await compressIfNeeded(file)
     const fd = new FormData()
     fd.append('image', prepared, safeImageName(file, compressed))
     try {
-      const r = await api.upload('/api/uploads/images', fd)
+      const r = await uploadImageWithRetry(fd)
       noteOnline()
       return r.url
     } catch (e) {
