@@ -5,7 +5,8 @@ V1 建表范围（18-V1任务书 阶段1）：
   Session / Role / Message / PromptSegment / AgentConfig /
   File / LedgerEntry / LedgerDimension / LedgerDimensionValue / LedgerEntryTagValue /
   AgentTool（工具条目：逐项开关 + 可编辑描述 + 归属会话即分角色）
-不建（属 V3/V4）：Todo / Inventory / Device / Capability / 世界状态相关表
+不建（属 V3/V4）：Inventory / Device / Capability / 世界状态相关表
+Todo：代办最小闭环（标题/说明/截止日/优先级/分类/完成态）
 """
 import uuid
 from datetime import datetime, timezone  # noqa: F401  timezone 供 utcnow 使用
@@ -194,6 +195,24 @@ class LedgerEntryTagValue(Base):
     dimension_id: Mapped[str] = mapped_column(String, ForeignKey("ledger_dimensions.id"), primary_key=True)
     value_id: Mapped[str] = mapped_column(String, ForeignKey("ledger_dimension_values.id"), primary_key=True)
     __table_args__ = (Index("ix_ledger_tag_entry_dim", "entry_id", "dimension_id"),)
+
+
+class Todo(Base):
+    """代办（时间线性任务）：第一版最小 CRUD，AI 提案/定期汇总留待后续。"""
+    __tablename__ = "todos"
+
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    due_day: Mapped[str | None] = mapped_column(String, nullable=True, index=True)  # YYYY-MM-DD
+    priority: Mapped[str] = mapped_column(String, default="medium")  # low | medium | high
+    category: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    done: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    created_day: Mapped[str] = mapped_column(String, index=True)  # YYYY-MM-DD
+    created_at: Mapped[str] = mapped_column(String, default=lambda: utcnow().isoformat())
+    updated_at: Mapped[str] = mapped_column(String, default=lambda: utcnow().isoformat(), onupdate=lambda: utcnow().isoformat())
+    completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class IngestCursor(Base):

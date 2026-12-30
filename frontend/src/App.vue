@@ -94,8 +94,9 @@ const NAV = [
   { to: '/favorites', label: '收藏', icon: 'bookmark', key: '3' },
   { to: '/ledger', label: '账本', icon: 'rows', key: '4' },
   { to: '/chat', label: '聊天', icon: 'chat', key: '5' },
-  { to: '/settings', label: '设置', icon: 'palette', key: '6' },
-  { to: '/import', label: '导入', icon: 'download', key: '7' },
+  { to: '/todos', label: '代办', icon: 'check', key: '6' },
+  { to: '/settings', label: '设置', icon: 'palette', key: '7' },
+  { to: '/import', label: '导入', icon: 'download', key: '8' },
 ]
 
 function isTyping(t) {

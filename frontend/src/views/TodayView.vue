@@ -7,7 +7,7 @@ import { useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { skins } from '../styles/skins/registry'
 import { activeSkin, setSkin } from '../styles/skins/state'
-import { recordsApi, favoritesApi, ledgerApi, filesApi } from '../api/client'
+import { api, recordsApi, ledgerApi, filesApi } from '../api/client'
 
 const router = useRouter()
 
@@ -32,17 +32,19 @@ const QUICK = [
 ]
 
 onMounted(async () => {
+  // 不使用 recordsApi.list / favoritesApi.list：它们会按 limit 覆盖离线镜像，
+  // 用 limit:1 会把镜像冲成只剩 1 条，导致这里的篇数/条数失真。直接读服务端总数。
   const fetches = [
-    recordsApi.list({ limit: 1 }),
-    favoritesApi.list({ limit: 1 }),
+    api.get('/api/favorites', { limit: 1 }),
     ledgerApi.entries({ limit: 1 }),
     filesApi.list({ limit: 1 }),
   ]
   const res = await Promise.allSettled(fetches)
-  res.forEach((r, i) => {
-    if (r.status === 'fulfilled' && typeof r.value.total === 'number') STATS.value[i].value = r.value.total
-  })
+  if (res[0].status === 'fulfilled' && typeof res[0].value.total === 'number') STATS.value[1].value = res[0].value.total
+  if (res[1].status === 'fulfilled' && typeof res[1].value.total === 'number') STATS.value[2].value = res[1].value.total
+  if (res[2].status === 'fulfilled' && typeof res[2].value.total === 'number') STATS.value[3].value = res[2].value.total
   recordsApi.stats().then((r) => {
+    if (typeof r.total === 'number') STATS.value[0].value = r.total
     if (typeof r.total_chars === 'number') diaryChars.value = r.total_chars
   }).catch(() => {})
 })

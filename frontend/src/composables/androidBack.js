@@ -1,5 +1,5 @@
 // 安卓返回键/全面屏手势：先关弹窗，再退回上一级；只在根页面交还原生退出。
-const ROOT_PATHS = new Set(['/today', '/diary', '/favorites', '/ledger', '/chat', '/settings'])
+const ROOT_PATHS = new Set(['/today', '/diary', '/favorites', '/ledger', '/todos', '/chat', '/settings'])
 
 export function handleAndroidBack(router) {
   // 1. 最上层弹窗 / 抽屉 / 大图：触发 Escape 关闭（各组件已监听）

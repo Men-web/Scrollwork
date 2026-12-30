@@ -15,6 +15,7 @@ export const router = createRouter({
     { path: '/favorites/:id', component: load('FavoriteDetailView'), meta: { label: '收藏', icon: 'bookmark' } },
     { path: '/files', redirect: '/favorites?tab=files' },
     { path: '/ledger', component: load('LedgerView'), meta: { label: '账本', icon: 'rows' } },
+    { path: '/todos', component: load('TodoView'), meta: { label: '代办', icon: 'check' } },
     { path: '/chat', component: load('ChatView'), meta: { label: '聊天', icon: 'chat' } },
     { path: '/memory', redirect: '/today' },
     { path: '/import', component: load('ImportView'), meta: { label: '导入', icon: 'download' } },

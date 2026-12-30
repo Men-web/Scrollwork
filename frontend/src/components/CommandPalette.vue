@@ -18,6 +18,7 @@ const NAV = [
   { label: '收藏', icon: 'bookmark', to: '/favorites' },
   { label: '文件', icon: 'folder', to: '/favorites?tab=files' },
   { label: '账本', icon: 'rows', to: '/ledger' },
+  { label: '代办', icon: 'check', to: '/todos' },
   { label: '聊天', icon: 'chat', to: '/chat' },
   { label: '设置', icon: 'palette', to: '/settings' },
   { label: '导入', icon: 'download', to: '/import' },

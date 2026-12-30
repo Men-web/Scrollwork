@@ -1,5 +1,5 @@
 /**
- * 离线兜底（日记 / 收藏）：本地镜像 + 待同步队列 + 自动重放
+ * 离线兜底（日记 / 收藏 / 代办）：本地镜像 + 待同步队列 + 自动重放
  *
  * 设计原则：
  * - 任何写入先落本机 IndexedDB，再尝试同步；网络不好时绝不报错丢数据
@@ -29,6 +29,7 @@ const state = {
   records: [],     // 服务端日记镜像（不含未同步改动）
   favorites: [],   // 服务端收藏镜像
   tags: [],        // 服务端标签镜像
+  todos: [],       // 服务端代办镜像
   queue: [],       // 待同步操作
   idMap: {},       // 临时 id -> 服务端 id
   urlMap: {},      // 离线图片引用 -> 服务端图片 URL
@@ -109,6 +110,7 @@ async function loadState() {
       state.records = Array.isArray(data.records) ? data.records : []
       state.favorites = Array.isArray(data.favorites) ? data.favorites : []
       state.tags = Array.isArray(data.tags) ? data.tags : []
+      state.todos = Array.isArray(data.todos) ? data.todos : []
       state.queue = Array.isArray(data.queue) ? data.queue : []
       state.idMap = data.idMap && typeof data.idMap === 'object' ? data.idMap : {}
       state.urlMap = data.urlMap && typeof data.urlMap === 'object' ? data.urlMap : {}
@@ -134,6 +136,7 @@ function persist() {
     records: state.records,
     favorites: state.favorites,
     tags: state.tags,
+    todos: state.todos,
     queue: state.queue,
     idMap: state.idMap,
     urlMap: state.urlMap,
@@ -257,11 +260,37 @@ function applyFavorites(base, queue, tags) {
   return items
 }
 
+function applyTodos(base, queue) {
+  const items = base.map((t) => ({ ...t }))
+  for (const op of queue) {
+    if (op.kind !== 'todo') continue
+    const id = resolveId(op.targetId || op.localId)
+    if (op.op === 'create') {
+      const rec = {
+        id, title: '', note: null, due_day: null, priority: 'medium',
+        category: null, done: false, created_day: '', created_at: op.createdAt,
+        updated_at: op.createdAt, completed_at: null, ...op.body,
+      }
+      const i = items.findIndex((x) => x.id === id)
+      if (i >= 0) items[i] = { ...items[i], ...rec }
+      else items.push(rec)
+    } else if (op.op === 'update') {
+      const i = items.findIndex((x) => x.id === id)
+      if (i >= 0) items[i] = { ...items[i], ...op.body, updated_at: op.createdAt }
+    } else if (op.op === 'delete') {
+      const i = items.findIndex((x) => x.id === id)
+      if (i >= 0) items.splice(i, 1)
+    }
+  }
+  return items
+}
+
 export function view() {
   const tags = applyTags(state.tags, state.queue)
   const records = applyRecords(state.records, state.queue)
   const favorites = applyFavorites(state.favorites, state.queue, tags)
-  return { records, favorites, tags }
+  const todos = applyTodos(state.todos, state.queue)
+  return { records, favorites, tags, todos }
 }
 
 const ARCHIVE = '归档'
@@ -304,22 +333,42 @@ export function favoriteQuery(params = {}) {
   return { items: items.slice(offset, offset + limit), total: items.length, limit, offset }
 }
 
+export function todoQuery(params = {}) {
+  let items = view().todos
+  const st = params.status || 'all'
+  if (st === 'active') items = items.filter((t) => !t.done)
+  else if (st === 'done') items = items.filter((t) => !!t.done)
+  if (params.category) items = items.filter((t) => t.category === params.category)
+  const kw = String(params.q || '').trim()
+  if (kw) items = items.filter((t) => fuzzyMatch((t.title || '') + '\n' + (t.note || ''), kw))
+  items.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')))
+  items.sort((a, b) => Number(!!a.done) - Number(!!b.done) || String(a.due_day || '9999-12-31').localeCompare(String(b.due_day || '9999-12-31')))
+  const offset = Number(params.offset || 0)
+  const limit = params.limit == null ? items.length : Number(params.limit)
+  return { items: items.slice(offset, offset + limit), total: items.length, limit, offset }
+}
+
 export function recordsStats() {
   const items = view().records
   return { total: items.length, total_chars: items.reduce((n, r) => n + charCount(r.content), 0) }
 }
 
+const VIEW_KEY = {
+  record: 'records', records: 'records',
+  favorite: 'favorites', favorites: 'favorites',
+  tag: 'tags', tags: 'tags',
+  todo: 'todos', todos: 'todos',
+}
+
 export function setCache(kind, items) {
   if (!Array.isArray(items)) return
-  if (kind === 'records') state.records = plain(items)
-  else if (kind === 'favorites') state.favorites = plain(items)
-  else if (kind === 'tags') state.tags = plain(items)
+  if (VIEW_KEY[kind]) state[VIEW_KEY[kind]] = plain(items)
   persist()
 }
 
 export function findInView(kind, id) {
   const v = view()
-  const key = kind === 'record' ? 'records' : kind === 'tag' ? 'tags' : 'favorites'
+  const key = VIEW_KEY[kind] || 'favorites'
   return v[key].find((x) => x.id === id || x.id === resolveId(id)) || null
 }
 
@@ -329,7 +378,7 @@ const plain = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)))
 
 export function enqueueWrite(kind, op, targetId, body) {
   const data = plain(body) || {}
-  const id = targetId || rid(kind === 'record' ? 'r' : kind === 'tag' ? 't' : 'f')
+  const id = targetId || rid(kind === 'record' ? 'r' : kind === 'tag' ? 't' : kind === 'todo' ? 'td' : 'f')
   // 防重复提交：30 秒内同类型、同内容的未同步 create 合并为一条，
   // 避免弱网下连点保存生成多条一模一样的收藏
   if (op === 'create') {
@@ -340,7 +389,7 @@ export function enqueueWrite(kind, op, targetId, body) {
       JSON.stringify(q.body || {}) === sig &&
       now - Date.parse(q.createdAt || 0) < 30000
     )
-    if (dup) return findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', dup.localId || dup.targetId)
+    if (dup) return findInView(kind, dup.localId || dup.targetId)
   }
   const createIdx = op === 'create' ? -1 : state.queue.findIndex((q) => q.kind === kind && q.op === 'create' && (q.localId === id || q.targetId === id || resolveId(q.localId) === resolveId(id)))
   const entry = { kind, op, targetId: id, localId: op === 'create' ? id : null, body: data, createdAt: nowIso(), attempts: 0 }
@@ -355,7 +404,7 @@ export function enqueueWrite(kind, op, targetId, body) {
     state.queue.push(entry)
   }
   persist()
-  return findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', id)
+  return findInView(kind, id)
 }
 
 // ---- 图片：离线原文件单独存 IndexedDB blobs，正文只放短引用 ----
@@ -548,17 +597,28 @@ async function replay(op) {
     if (op.op === 'update') return http.patch(`/api/favorites/${targetId}`, b)
     if (op.op === 'delete') return http.delete(`/api/favorites/${targetId}`)
   }
+  if (op.kind === 'todo') {
+    if (op.op === 'create') {
+      const res = await http.post('/api/todos', body)
+      state.idMap[op.localId] = res.id
+      return
+    }
+    if (op.op === 'update') return http.patch(`/api/todos/${targetId}`, body)
+    if (op.op === 'delete') return http.delete(`/api/todos/${targetId}`)
+  }
 }
 
 async function refreshFromServer() {
-  const [records, favorites, tags] = await Promise.all([
+  const [records, favorites, tags, todos] = await Promise.all([
     http.get('/api/records', { limit: 5000 }),
     http.get('/api/favorites', { limit: 5000 }),
     http.get('/api/favorite-tags'),
+    http.get('/api/todos', { limit: 5000 }),
   ])
   state.records = records?.items || []
   state.favorites = favorites?.items || []
   state.tags = tags || []
+  state.todos = todos?.items || []
   persist()
 }
 
@@ -618,7 +678,7 @@ export function triggerSync({ quiet = false } = {}) {
 }
 
 export async function clearOfflineState() {
-  state.records = []; state.favorites = []; state.tags = []
+  state.records = []; state.favorites = []; state.tags = []; state.todos = []
   state.queue = []; state.idMap = {}; state.urlMap = {}
   for (const u of Object.values(state.previewMap)) URL.revokeObjectURL?.(u)
   state.previewMap = {}

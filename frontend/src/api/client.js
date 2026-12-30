@@ -3,12 +3,12 @@
  * - 相对路径 /api，开发期由 vite 代理，生产同域部署
  * - 统一错误体 {code,message,detail} → 抛 ApiError
  * - 仅 JSON 与 multipart 两种，不混用
- * - 日记 / 收藏 / 图片走离线兜底：网络不佳先存本机，联网自动同步
+ * - 日记 / 收藏 / 代办 / 图片走离线兜底：网络不佳先存本机，联网自动同步
  */
 import { pushToast } from '../composables/toast'
 import {
   initOffline, isTransient, ready, status, setCache, view,
-  recordQuery, favoriteQuery, recordsStats, findInView, enqueueWrite,
+  recordQuery, favoriteQuery, todoQuery, recordsStats, findInView, enqueueWrite,
   triggerSync, offlineImageRef, flushPersist,
 } from '../composables/offline'
 
@@ -102,7 +102,7 @@ function tmpId(prefix) {
 
 async function offlineWrite(kind, op, id, body) {
   await ready
-  const target = op === 'create' ? (id || tmpId(kind === 'record' ? 'r' : kind === 'tag' ? 't' : 'f')) : id
+  const target = op === 'create' ? (id || tmpId(kind === 'record' ? 'r' : kind === 'tag' ? 't' : kind === 'todo' ? 'td' : 'f')) : id
   const local = enqueueWrite(kind, op, target, body)
   if (op === 'create' && !local) return null
   await flushPersist()
@@ -110,7 +110,7 @@ async function offlineWrite(kind, op, id, body) {
   // 用户反复点就会生成多条重复记录
   triggerSync({ quiet: true })
   if (status.pending > 0) noteOffline()
-  return op === 'delete' ? null : findInView(kind === 'record' ? 'record' : kind === 'tag' ? 'tag' : 'favorite', target) || local
+  return op === 'delete' ? null : findInView(kind, target) || local
 }
 
 // 图片上传到静态资源（对话/日记/收藏/头像共用）
@@ -299,6 +299,38 @@ export const favoritesApi = {
   addTag: (name) => offlineWrite('tag', 'create', null, { name }),
   renameTag: (id, name) => offlineWrite('tag', 'update', id, { name }),
   removeTag: (id) => offlineWrite('tag', 'delete', id),
+}
+
+export const todosApi = {
+  list: async (query = {}) => {
+    await ready
+    try {
+      const res = await api.get('/api/todos', query)
+      setCache('todos', res?.items || [])
+      noteOnline()
+      return todoQuery(query)
+    } catch (e) {
+      if (isTransient(e)) { noteOffline(); return todoQuery(query) }
+      throw e
+    }
+  },
+  get: async (id) => {
+    await ready
+    try {
+      const res = await api.get(`/api/todos/${id}`)
+      noteOnline()
+      return res
+    } catch (e) {
+      if (isTransient(e)) {
+        const local = findInView('todo', id)
+        if (local) return local
+      }
+      throw e
+    }
+  },
+  create: (body) => offlineWrite('todo', 'create', null, body),
+  update: (id, body) => offlineWrite('todo', 'update', id, body),
+  remove: (id) => offlineWrite('todo', 'delete', id),
 }
 
 export const filesApi = {
