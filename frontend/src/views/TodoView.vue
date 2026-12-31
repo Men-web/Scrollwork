@@ -74,6 +74,22 @@ function dateLabel(day) {
   return `${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')} 周${wk}`
 }
 
+const categoryGroups = computed(() => {
+  const map = new Map()
+  for (const t of visible.value) {
+    const name = (t.category || '').trim() || '未分类'
+    if (!map.has(name)) map.set(name, [])
+    map.get(name).push(t)
+  }
+  const prioRank = { high: 0, medium: 1, low: 2 }
+  return [...map.entries()]
+    .sort(([a], [b]) => (a === '未分类' ? 1 : b === '未分类' ? -1 : a.localeCompare(b, 'zh')))
+    .map(([name, items]) => ({
+      name,
+      items: items.sort((a, b) => (prioRank[a.priority] ?? 1) - (prioRank[b.priority] ?? 1) || String(b.created_at || '').localeCompare(String(a.created_at || ''))),
+    }))
+})
+
 const timelineGroups = computed(() => {
   const t = today()
   const map = new Map()
@@ -202,6 +218,7 @@ useRefresh(load)
       </div>
       <div class="ax-seg todo-seg-view">
         <button type="button" class="ax-seg-item" :class="{'is-on':viewMode==='timeline'}" @click="viewMode='timeline'">时间轴</button>
+        <button type="button" class="ax-seg-item" :class="{'is-on':viewMode==='category'}" @click="viewMode='category'">分类</button>
         <button type="button" class="ax-seg-item" :class="{'is-on':viewMode==='list'}" @click="viewMode='list'">列表</button>
       </div>
     </div>
@@ -250,6 +267,33 @@ useRefresh(load)
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-else-if="visible.length && viewMode==='category'" class="todo-cat-groups">
+      <section v-for="g in categoryGroups" :key="g.name" class="todo-cat-group">
+        <div class="todo-cat-head"><span>{{ g.name }}</span><em>{{ g.items.length }}</em></div>
+        <div class="todo-list">
+          <div v-for="t in g.items" :key="t.id" class="todo-row" :class="{ 'is-done': t.done }">
+            <button type="button" class="todo-check" :aria-label="t.done ? '标为未完成' : '标为完成'" @click="toggle(t)">
+              <Icon v-if="t.done" name="check" :size="14" />
+            </button>
+            <div class="todo-body" @click="openEdit(t)">
+              <div class="todo-title">{{ t.title }}</div>
+              <div v-if="t.note" class="todo-note">{{ t.note }}</div>
+              <div class="todo-meta">
+                <span v-if="t.due_day" class="todo-due" :class="{ 'is-overdue': isOverdue(t) }">
+                  <Icon name="clock" :size="12" /> {{ t.due_day }}{{ isOverdue(t) ? ' · 已逾期' : '' }}
+                </span>
+                <span class="todo-prio" :class="'is-' + (t.priority || 'medium')">{{ PRIORITY_LABEL[t.priority] || '中' }}</span>
+              </div>
+            </div>
+            <div class="todo-actions">
+              <button type="button" class="ax-icon-btn" aria-label="编辑" @click="openEdit(t)"><Icon name="edit" :size="15" /></button>
+              <button type="button" class="ax-icon-btn" aria-label="删除" @click="remove(t)"><Icon name="trash" :size="15" /></button>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <div v-else-if="visible.length" class="todo-list">
@@ -319,8 +363,8 @@ useRefresh(load)
 <style scoped>
 .todo-controls { display: flex; gap: 8px; margin-bottom: 8px; }
 .todo-controls .ax-seg { display: flex; }
-.todo-seg-status { flex: 1.35; }
-.todo-seg-view { flex: 1; }
+.todo-seg-status { flex: 1.2; }
+.todo-seg-view { flex: 1.15; }
 .todo-controls .ax-seg-item { flex: 1; justify-content: center; padding: 6px 4px; font-size: 13px; }
 .todo-search { margin-bottom: 8px; }
 .todo-cats { margin-bottom: 12px; }
@@ -359,6 +403,9 @@ useRefresh(load)
 .tl-card-meta { min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 11px; color: var(--ax-muted); cursor: pointer; }
 .tl-card-meta .todo-due { font-size: 11px; }
 
+.todo-cat-groups { display: grid; gap: 14px; }
+.todo-cat-head { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-bottom: 8px; padding-left: 2px; }
+.todo-cat-head em { font-style: normal; font-size: 11px; font-weight: 400; color: var(--ax-muted); background: var(--ax-sunken, #f2f3f6); padding: 1px 7px; border-radius: 999px; }
 .todo-list { display: flex; flex-direction: column; gap: 8px; }
 .todo-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px;

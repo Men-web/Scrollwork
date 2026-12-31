@@ -10,6 +10,7 @@ import { confirmDialog } from '../composables/confirm'
 import { openLightbox } from '../composables/lightbox'
 import { previewUrl } from '../composables/offline'
 import { status as offlineStatus } from '../composables/offline'
+import { normalizeUrlList, linkUrls } from '../composables/links'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,6 +179,7 @@ async function save() {
   saveState.value = 'saving'
   try {
     const body = { content: draft.value.content, images: draft.value.images }
+    if (item.value.kind === 'link') body.content = normalizeUrlList(draft.value.content)
     if (item.value.kind === 'image' && draft.value.images.length) {
       body.content = draft.value.images[0] // 兼容旧版首图字段
     }
@@ -296,7 +298,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         v-model="draft.content"
         class="fd-ta"
         rows="4"
-        :placeholder="item.kind === 'link' ? '网址（自动补全 https）' : '写点什么…'"
+        :placeholder="item.kind === 'link' ? '网址（每行一个，自动补全 https）' : '写点什么…'"
         @input="markDirty(); autoSize()"
       />
         <div v-if="draft.images.length" class="thumb-grid">
@@ -314,14 +316,17 @@ onBeforeUnmount(() => clearTimeout(timer))
 
       <!-- 阅读态：整屏全文，无卡片框 -->
       <div v-else class="fd-reader">
-        <a
-        v-if="item.kind === 'link' && showText"
-        :href="item.content"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="fd-link"
-      >{{ item.content }} <Icon name="link" :size="15" /></a>
-      <p v-else-if="showText" class="fd-text is-editable" title="点击直接编辑" @click="startEdit">{{ item.content }}</p>
+        <div v-if="item.kind === 'link' && showText" class="fd-links">
+          <a
+            v-for="(u, i) in linkUrls(item.content)"
+            :key="i"
+            :href="u"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="fd-link"
+          >{{ u }} <Icon name="link" :size="15" /></a>
+        </div>
+        <p v-else-if="showText" class="fd-text is-editable" title="点击直接编辑" @click="startEdit">{{ item.content }}</p>
 
       <div v-if="item.images?.length" class="thumb-grid">
         <div v-for="(img, i) in item.images.slice(0, 9)" :key="i" class="img-cell">
@@ -451,6 +456,8 @@ onBeforeUnmount(() => clearTimeout(timer))
   color: var(--ax-fg);
 }
 .fd-text.is-editable { cursor: text; }
+.fd-links { display: grid; gap: 6px; margin-bottom: 1.2em; }
+.fd-links .fd-link { margin-bottom: 0; }
 .fd-link {
   display: inline-flex;
   align-items: center;

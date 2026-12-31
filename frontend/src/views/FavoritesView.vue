@@ -18,6 +18,7 @@ import { openLightbox } from '../composables/lightbox'
 import { useRefresh } from '../composables/refresh'
 import { highlightParts } from '../composables/fuzzy'
 import { previewUrl } from '../composables/offline'
+import { normalizeUrl, normalizeUrlList, linkUrls, linkHost } from '../composables/links'
 
 const route = useRoute()
 const router = useRouter()
@@ -43,6 +44,15 @@ const visibleTags = computed(() => tags.value.filter((t) => t.name !== ARCHIVE_N
 const initialCache = favCache.byFilter[cacheKey()]
 const list = ref(initialCache || [])
 const tags = ref(favCache.tags || [])
+const sortMode = ref('recent')
+const randomKey = ref({})
+const sortOptions = [{ value: 'recent', label: '时间排序' }, { value: 'random', label: '随机排序' }]
+function reshuffle() { randomKey.value = Object.fromEntries(list.value.map((f) => [f.id, Math.random()])) }
+function onSortChange() { if (sortMode.value === 'random') reshuffle() }
+const displayList = computed(() => {
+  if (sortMode.value !== 'random') return list.value
+  return [...list.value].sort((a, b) => (randomKey.value[a.id] ?? 0) - (randomKey.value[b.id] ?? 0))
+})
 const editorOpen = ref(false)
 const saving = ref(false)
 const imagesUploading = ref(0) // 正在上传的图片数，上传未全部完成前禁止保存
@@ -52,15 +62,10 @@ const newTag = ref('')
 const form = ref({ kind: 'text', content: '', title: '', tag_ids: [], images: [] })
 
 // 把用户输入补成可打开的绝对 URL；相对/裸域名一律补 https，避免被当成站内路由
-function normalizeUrl(raw) {
-  const s = (raw || '').trim()
-  if (!s) return ''
-  if (/^https?:\/\//i.test(s)) return s
-  return 'https://' + s.replace(/^\/+/, '')
-}
-
-function hostOf(raw) {
-  try { return new URL(normalizeUrl(raw)).hostname.replace(/^www\./, '') } catch { return '' }
+function hostLabel(raw) {
+  const h = linkHost(raw)
+  const n = linkUrls(raw).length
+  return n > 1 ? `${h} +${n - 1}` : h
 }
 
 const KINDS = [
@@ -84,7 +89,10 @@ async function load({ silent = false } = {}) {
     if (!kw) favCache.byFilter[key] = f.items
     favCache.tags = t
     // 防止请求期间用户切换了筛选，把别的筛选结果盖到当前列表上
-    if (key === cacheKey()) list.value = f.items
+    if (key === cacheKey()) {
+      list.value = f.items
+      if (sortMode.value === 'random') reshuffle()
+    }
     tags.value = t
   } catch (e) { if (!silent) notifyError(e) }
 }
@@ -162,7 +170,7 @@ async function save() {
   saving.value = true
   try {
     let content = form.value.content
-    if (form.value.kind === 'link') content = normalizeUrl(content)
+    if (form.value.kind === 'link') content = normalizeUrlList(content)
     if (form.value.kind === 'image' && form.value.images.length) content = form.value.images[0]  // 兼容旧版首图字段
     const body = {
       kind: form.value.kind, content,
@@ -321,14 +329,15 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         <button type="button" class="chip" :class="{ on: !filterTag && !filterKind }" @click="filterTag='';filterKind='';load()">全部</button>
         <button v-for="t in visibleTags" :key="t.id" type="button" class="chip" :class="{ on: filterTag === t.id }" @click="filterTag = filterTag===t.id?'':t.id;load()">{{ t.name }}</button>
         <span class="grow" />
+        <Picker v-model="sortMode" size="sm" :options="sortOptions" aria-label="排序方式" @change="onSortChange" />
         <Picker v-model="filterKind" size="sm" :options="kindOptions" aria-label="按类型筛选" @change="load" />
       </div>
 
-      <div v-if="list.length" class="cards ax-stagger">
-        <article v-for="f in list" :key="f.id" class="card fv-card" @click="openDetail(f)">
+      <div v-if="displayList.length" class="cards ax-stagger">
+        <article v-for="f in displayList" :key="f.id" class="card fv-card" @click="openDetail(f)">
           <div class="fv-head">
             <span class="badge"><Icon :name="kindIcon(f.kind)" :size="13" />{{ kindLabel(f.kind) }}</span>
-            <span v-if="f.kind === 'link' && hostOf(f.content)" class="ax-meta fv-host">{{ hostOf(f.content) }}</span>
+            <span v-if="f.kind === 'link' && hostLabel(f.content)" class="ax-meta fv-host">{{ hostLabel(f.content) }}</span>
             <div class="card-actions">
               <button type="button" class="ax-icon-btn" aria-label="编辑" @click.stop="openEdit(f)"><Icon name="edit" :size="16" /></button>
               <button type="button" class="ax-icon-btn" aria-label="删除" @click.stop="remove(f)"><Icon name="trash" :size="16" /></button>
@@ -346,10 +355,12 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
               @click.stop="openLightbox(imagesOfFav(f), 9, f.title || '')"
             >+{{ imagesOfFav(f).length - 9 }}</div>
           </div>
-          <a v-if="f.kind === 'link' && f.content" :href="normalizeUrl(f.content)" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
-            <template v-for="(p, i) in highlightParts(f.content, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
-            <Icon name="link" :size="14" />
-          </a>
+          <div v-if="f.kind === 'link' && linkUrls(f.content).length" class="fv-links">
+            <a v-for="(u, ui) in linkUrls(f.content)" :key="ui" :href="u" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
+              <template v-for="(p, i) in highlightParts(u, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
+              <Icon name="link" :size="14" />
+            </a>
+          </div>
           <p v-else-if="f.kind !== 'image' && f.content" class="ax-sub fv-text"><template v-for="(p, i) in highlightParts(f.content, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></p>
 
           <div v-if="f.tag_ids?.length" class="chips">
@@ -403,9 +414,8 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
         </div>
       </div>
       <div v-if="form.kind!=='image'" class="field">
-        <label>{{ form.kind==='link' ? '网址（自动补全 https）' : '内容（可多行）' }}</label>
-        <textarea v-if="form.kind==='text'" v-model="form.content" rows="5" placeholder="写点什么…" />
-        <input v-else v-model="form.content" placeholder="example.com 或 https://…" />
+        <label>{{ form.kind==='link' ? '网址（每行一个，自动补全 https）' : '内容（可多行）' }}</label>
+        <textarea v-model="form.content" :rows="form.kind==='link' ? 4 : 5" :placeholder="form.kind==='link' ? 'example.com（每行一个网址）' : '写点什么…'" />
       </div>
       <div class="field">
         <label>图片（可多选，已选 {{ form.images.length }} 张<span v-if="imagesUploading"> · 上传中 {{ imagesUploading }} 张…</span>）</label>
@@ -463,6 +473,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
 .fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
 .fv-head .card-actions { margin-left: auto; }
 .fv-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-links { display: grid; gap: 4px; }
 .fv-link {
   display: inline-flex; align-items: baseline; gap: 6px;
   text-decoration: none; overflow-wrap: anywhere; line-height: 1.45;

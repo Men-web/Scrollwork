@@ -81,6 +81,20 @@ def records_stats(db: Session = Depends(get_db)):
 
 @router.post("", response_model=RecordOut, status_code=201)
 def create_record(body: RecordIn, db: Session = Depends(get_db)):
+    """一天一篇：同日已有日记时更新该篇，避免弱网重发/离线重放留下重复记录。"""
+    existing = db.scalar(
+        select(Record)
+        .where(Record.user_id == settings.DEFAULT_USER_ID, Record.day == body.day)
+        .order_by(Record.created_at.asc())
+    )
+    if existing:
+        existing.content = body.content
+        if body.title is not None:
+            existing.title = body.title
+        existing.updated_at = datetime.now().isoformat()
+        db.commit()
+        db.refresh(existing)
+        return _out(existing)
     r = Record(user_id=settings.DEFAULT_USER_ID, content=body.content, day=body.day, title=body.title)
     db.add(r)
     db.commit()
@@ -105,6 +119,17 @@ def patch_record(rid: str, body: RecordPatch, db: Session = Depends(get_db)):
     if not data:
         from app.core.errors import bad_request
         raise bad_request("至少修改一项")
+    if data.get("day") and data["day"] != r.day:
+        from app.core.errors import bad_request
+        clash = db.scalar(
+            select(Record.id).where(
+                Record.user_id == settings.DEFAULT_USER_ID,
+                Record.day == data["day"],
+                Record.id != r.id,
+            )
+        )
+        if clash:
+            raise bad_request("该日期已有日记，一天只能有一篇")
     for key, value in data.items():
         setattr(r, key, value)
     r.updated_at = datetime.now().isoformat()
