@@ -357,7 +357,7 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
           </div>
           <div v-if="f.kind === 'link' && linkUrls(f.content).length" class="fv-links">
             <a v-for="(u, ui) in linkUrls(f.content)" :key="ui" :href="u" target="_blank" rel="noopener noreferrer" class="card-title fv-link" @click.stop>
-              <template v-for="(p, i) in highlightParts(u, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template>
+              <span class="fv-link-text"><template v-for="(p, i) in highlightParts(u, searchQ)" :key="i"><mark v-if="p.hit">{{ p.text }}</mark><template v-else>{{ p.text }}</template></template></span>
               <Icon name="link" :size="14" />
             </a>
           </div>
@@ -468,17 +468,18 @@ useRefresh(() => Promise.all([load({ silent: true }), loadFiles({ silent: true }
 .fv-tabs { margin-bottom: 14px; }
 .ax-head-sub .ax-btn.is-on { border-color: var(--ax-accent); color: var(--ax-accent); }
 .chip.is-fixed { display: inline-flex; align-items: center; gap: 4px; }
-.fv-card { align-content: start; cursor: pointer; }
+.fv-card { align-content: start; cursor: pointer; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .fv-card-title { margin: 0 0 6px; }
-.fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; }
-.fv-head .card-actions { margin-left: auto; }
-.fv-host { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fv-links { display: grid; gap: 4px; }
+.fv-head { display: flex; align-items: center; gap: 8px; min-height: 34px; min-width: 0; }
+.fv-head .card-actions { margin-left: auto; flex: none; }
+.fv-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-links { display: grid; gap: 4px; min-width: 0; }
 .fv-link {
-  display: inline-flex; align-items: baseline; gap: 6px;
-  text-decoration: none; overflow-wrap: anywhere; line-height: 1.45;
+  display: flex; align-items: flex-start; gap: 6px; min-width: 0; max-width: 100%;
+  text-decoration: none; line-height: 1.45;
 }
-.fv-link .ax-ico { flex: none; color: var(--ax-accent); transform: translateY(2px); }
+.fv-link-text { min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+.fv-link .ax-ico { flex: none; color: var(--ax-accent); margin-top: 3px; }
 .fv-link:hover { color: var(--ax-accent); }
 .fv-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
 

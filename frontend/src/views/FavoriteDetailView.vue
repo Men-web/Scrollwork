@@ -324,7 +324,7 @@ onBeforeUnmount(() => clearTimeout(timer))
             target="_blank"
             rel="noopener noreferrer"
             class="fd-link"
-          >{{ u }} <Icon name="link" :size="15" /></a>
+          ><span class="fd-link-text">{{ u }}</span><Icon name="link" :size="15" /></a>
         </div>
         <p v-else-if="showText" class="fd-text is-editable" title="点击直接编辑" @click="startEdit">{{ item.content }}</p>
 
@@ -456,20 +456,23 @@ onBeforeUnmount(() => clearTimeout(timer))
   color: var(--ax-fg);
 }
 .fd-text.is-editable { cursor: text; }
-.fd-links { display: grid; gap: 6px; margin-bottom: 1.2em; }
+.fd-links { display: grid; gap: 6px; margin-bottom: 1.2em; min-width: 0; }
 .fd-links .fd-link { margin-bottom: 0; }
 .fd-link {
-  display: inline-flex;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
   gap: 6px;
+  max-width: 100%;
+  min-width: 0;
   margin-bottom: 1.2em;
   font-family: var(--ax-font-read);
   font-size: clamp(16px, 2vw, 19px);
   line-height: 1.7;
   color: var(--ax-accent);
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
+.fd-link-text { min-width: 0; overflow-wrap: anywhere; word-break: break-all; }
+.fd-link .ax-ico { flex: none; margin-top: 5px; }
 .fd-link:hover { text-decoration: underline; }
 
 .fd-reader .thumb-grid { margin: 4px 0 22px; }
