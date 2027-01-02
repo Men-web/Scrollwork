@@ -90,6 +90,7 @@ onMounted(load)
       <button type="button" class="ax-btn is-primary" @click="goSettings">
         <Icon name="lock" :size="14" /> 去开启使用权限
       </button>
+      <p class="ax-sub st-tip">若提示「系统已拒绝向此应用授予访问权限」：先到 设置 → 应用 → Scrollwork → 右上角 ⋮ →「允许受限设置」，再回来开启权限。</p>
       <p class="ax-sub st-tip">开启后回到本页点「刷新」即可。</p>
     </div>
 

@@ -3,6 +3,9 @@ package com.voiceassistant.app;
 import android.app.AppOpsManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -57,6 +60,29 @@ public final class UsageStatsHelper {
     public static void setWidgetRange(Context ctx, String range) {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_WIDGET_RANGE, RANGE_WEEK.equals(range) ? RANGE_WEEK : RANGE_DAY).apply();
+    }
+
+    /** 取应用图标位图，供桌面组件显示；取不到返回 null。 */
+    public static Bitmap appIcon(Context ctx, String pkg) {
+        try {
+            Drawable d = ctx.getPackageManager().getApplicationIcon(pkg);
+            if (d == null) return null;
+            int w = d.getIntrinsicWidth();
+            int h = d.getIntrinsicHeight();
+            if (w <= 0 || h <= 0) { w = 48; h = 48; }
+            if (w > 96 || h > 96) {
+                float s = 96f / Math.max(w, h);
+                w = Math.max(1, Math.round(w * s));
+                h = Math.max(1, Math.round(h * s));
+            }
+            Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, w, h);
+            d.draw(c);
+            return b;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public static String formatDuration(long ms) {

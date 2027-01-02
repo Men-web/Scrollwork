@@ -5,11 +5,11 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:background="@drawable/bg_screen_time_widget"
-    android:padding="10dp">
+    android:padding="7dp">
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="20dp"
         android:orientation="horizontal"
         android:gravity="center_vertical">
         <TextView
@@ -17,19 +17,33 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="今日屏幕时间"
+            android:text="屏幕时间"
             android:textColor="#FF222222"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:textStyle="bold"
             android:maxLines="1"
             android:ellipsize="end" />
         <TextView
+            android:id="@+id/st_range_btn"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_st_range"
+            android:paddingLeft="9dp"
+            android:paddingRight="9dp"
+            android:paddingTop="2dp"
+            android:paddingBottom="2dp"
+            android:text="今日"
+            android:textColor="#FFFF6B3D"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+        <TextView
             android:id="@+id/st_total"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
             android:text="--"
             android:textColor="#FFFF4F1A"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -38,35 +52,43 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_marginTop="6dp">
+        android:layout_marginTop="5dp">
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_height="16dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <ImageView
+                android:id="@+id/st_icon1"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="5dp"
+                android:scaleType="fitCenter" />
             <TextView
                 android:id="@+id/st_name1"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#FF333333"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
             <TextView
                 android:id="@+id/st_dur1"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FF555555"
-                android:textSize="12sp" />
+                android:textColor="#FF666666"
+                android:textSize="11sp" />
         </LinearLayout>
-        <TextView
+        <ProgressBar
             android:id="@+id/st_bar1"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:typeface="monospace"
-            android:textColor="#FFFF4F1A"
-            android:textSize="12sp"
-            android:maxLines="1" />
+            android:layout_height="5dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_st_bar" />
     </LinearLayout>
 
     <LinearLayout
@@ -74,35 +96,43 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_marginTop="4dp">
+        android:layout_marginTop="5dp">
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_height="16dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <ImageView
+                android:id="@+id/st_icon2"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="5dp"
+                android:scaleType="fitCenter" />
             <TextView
                 android:id="@+id/st_name2"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#FF333333"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
             <TextView
                 android:id="@+id/st_dur2"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FF555555"
-                android:textSize="12sp" />
+                android:textColor="#FF666666"
+                android:textSize="11sp" />
         </LinearLayout>
-        <TextView
+        <ProgressBar
             android:id="@+id/st_bar2"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:typeface="monospace"
-            android:textColor="#FFFF4F1A"
-            android:textSize="12sp"
-            android:maxLines="1" />
+            android:layout_height="5dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_st_bar" />
     </LinearLayout>
 
     <LinearLayout
@@ -110,46 +140,51 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:layout_marginTop="4dp">
+        android:layout_marginTop="5dp">
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
+            android:layout_height="16dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+            <ImageView
+                android:id="@+id/st_icon3"
+                android:layout_width="15dp"
+                android:layout_height="15dp"
+                android:layout_marginEnd="5dp"
+                android:scaleType="fitCenter" />
             <TextView
                 android:id="@+id/st_name3"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="#FF333333"
-                android:textSize="12sp"
+                android:textSize="11sp"
                 android:maxLines="1"
                 android:ellipsize="end" />
             <TextView
                 android:id="@+id/st_dur3"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:textColor="#FF555555"
-                android:textSize="12sp" />
+                android:textColor="#FF666666"
+                android:textSize="11sp" />
         </LinearLayout>
-        <TextView
+        <ProgressBar
             android:id="@+id/st_bar3"
+            style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:typeface="monospace"
-            android:textColor="#FFFF4F1A"
-            android:textSize="12sp"
-            android:maxLines="1" />
+            android:layout_height="5dp"
+            android:indeterminate="false"
+            android:max="100"
+            android:progress="0"
+            android:progressDrawable="@drawable/bg_st_bar" />
     </LinearLayout>
-
-    <TextView
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
 
     <TextView
         android:id="@+id/st_legend"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:visibility="gone"
         android:textColor="#FF888888"
         android:textSize="10sp"
         android:maxLines="1"
