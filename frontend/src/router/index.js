@@ -16,6 +16,7 @@ export const router = createRouter({
     { path: '/files', redirect: '/favorites?tab=files' },
     { path: '/ledger', component: load('LedgerView'), meta: { label: '账本', icon: 'rows' } },
     { path: '/todos', component: load('TodoView'), meta: { label: '代办', icon: 'check' } },
+    { path: '/screen-time', component: load('ScreenTimeView'), meta: { label: '屏幕时间', icon: 'clock' } },
     { path: '/chat', component: load('ChatView'), meta: { label: '聊天', icon: 'chat' } },
     { path: '/memory', redirect: '/today' },
     { path: '/import', component: load('ImportView'), meta: { label: '导入', icon: 'download' } },

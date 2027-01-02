@@ -97,6 +97,7 @@ const NAV = [
   { to: '/todos', label: '代办', icon: 'check', key: '6' },
   { to: '/settings', label: '设置', icon: 'palette', key: '7' },
   { to: '/import', label: '导入', icon: 'download', key: '8' },
+  { to: '/screen-time', label: '屏幕时间', icon: 'clock', key: '9' },
 ]
 
 function isTyping(t) {

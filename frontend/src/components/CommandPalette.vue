@@ -22,6 +22,7 @@ const NAV = [
   { label: '聊天', icon: 'chat', to: '/chat' },
   { label: '设置', icon: 'palette', to: '/settings' },
   { label: '导入', icon: 'download', to: '/import' },
+  { label: '屏幕时间', icon: 'clock', to: '/screen-time' },
 ]
 
 const groups = computed(() => {
